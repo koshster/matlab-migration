@@ -76,4 +76,18 @@ describe('buildCanvasCsv', () => {
     const csv = buildCanvasCsv({ title: 'HW1', rows: [] })
     expect(csv).toBe('Student,ID,SIS User ID,SIS Login ID,Section,HW1')
   })
+
+  it('neutralizes leading spreadsheet formula characters to prevent CSV injection', () => {
+    const csv = buildCanvasCsv({
+      title: '=HYPERLINK("http://evil")',
+      rows: [
+        { displayName: '=cmd|"/C calc"!A0', externalId: '+1234', earned: 5 },
+        { displayName: '@SUM(1,2)', externalId: '-A001', earned: 6 },
+      ],
+    })
+    const lines = csv.split('\n')
+    expect(lines[0].endsWith('"\'=HYPERLINK(""http://evil"")"')).toBe(true)
+    expect(lines[1]).toBe('"\'=cmd|""/C calc""!A0",\'+1234,\'+1234,,,5')
+    expect(lines[2]).toBe('"\'@SUM(1,2)",\'-A001,\'-A001,,,6')
+  })
 })

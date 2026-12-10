@@ -20,6 +20,7 @@ from app.db.models import (
     AssignmentProblem,
     Course,
     Instructor,
+    RosterEntry,
     Student,
 )
 from app.db.session import Base
@@ -47,7 +48,7 @@ async def _fixtures(session: AsyncSession) -> tuple[Student, Assignment]:
     session.add(course)
     await session.flush()
 
-    assignment = Assignment(course_id=course.id, slug=SLUG, title="Homework 1")
+    assignment = Assignment(course_id=course.id, slug=SLUG, title="Homework 1", is_published=True)
     session.add(assignment)
     await session.flush()
 
@@ -62,6 +63,17 @@ async def _fixtures(session: AsyncSession) -> tuple[Student, Assignment]:
         )
     student = Student(pid="A12345678", first_name="Ada", last_name="Lovelace")
     session.add(student)
+    await session.flush()
+    session.add(
+        RosterEntry(
+            course_id=course.id,
+            student_id=student.id,
+            pid="A12345678",
+            first_name="Ada",
+            last_name="Lovelace",
+            status="active",
+        )
+    )
     await session.flush()
     return student, assignment
 
@@ -132,21 +144,23 @@ async def test_slot_resolution_is_one_based(db: AsyncSession) -> None:
 
 
 @pytest.mark.asyncio
-async def test_unenrolled_student_can_access_unpublished_assignment_by_slug(
+async def test_unenrolled_or_unpublished_assignment_is_rejected_by_slug(
     db: AsyncSession,
 ) -> None:
-    """Invariant: Direct assignment routes (/assignments/{slug}/...) do NOT enforce
-    course enrollment or publication status. Any authenticated student with the slug
-    can access and work on the assignment."""
+    """Direct assignment routes (/assignments/{slug}/...) must enforce
+    publication status and audience targeting."""
     student, assignment = await _fixtures(db)
     assignment.is_published = False
+    await db.flush()
+
+    with pytest.raises(Exception) as exc:
+        await _get_context(slug=SLUG, student_id=student.id, db=db)
+    assert "404" in str(exc.value) or "not found" in str(exc.value).lower()
+
+    assignment.is_published = True
     assignment.audience = "selected"  # targeted to nobody
     await db.flush()
 
-    # Even though unpublished, audience=selected, and student has no enrollment/roster entry,
-    # context resolution succeeds.
-    got_student, sa, got_assignment = await _get_context(slug=SLUG, student_id=student.id, db=db)
-    assert got_student.id == student.id
-    assert got_assignment.id == assignment.id
-    assert got_assignment.is_published is False
-    assert sa.student_id == student.id
+    with pytest.raises(Exception) as exc:
+        await _get_context(slug=SLUG, student_id=student.id, db=db)
+    assert "404" in str(exc.value) or "not found" in str(exc.value).lower()

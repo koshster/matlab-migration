@@ -1,3 +1,4 @@
+from pydantic import model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -13,6 +14,14 @@ class Settings(BaseSettings):
     environment: str = "development"
     log_level: str = "INFO"
 
+    # Optional invite code required for instructor self-registration in dev,
+    # and mandatory outside development/test.
+    instructor_invite_code: str | None = None
+
+    # Explicit CORS origins; when None, development allows local Vite ports and
+    # production allows none.
+    cors_origins: list[str] | None = None
+
     # JWT
     jwt_algorithm: str = "HS256"
     jwt_expire_minutes: int = 60 * 8  # 8 hours
@@ -21,9 +30,28 @@ class Settings(BaseSettings):
     # cookie must not travel over plain HTTP (ADR 0009).
     cookie_secure: bool | None = None
 
+    @model_validator(mode="after")
+    def _reject_default_secret_in_prod(self) -> "Settings":
+        if not self.is_development and self.secret_key == "dev-secret-change-in-production":
+            raise ValueError("SECRET_KEY must be set to a strong random value outside development")
+        return self
+
     @property
     def is_development(self) -> bool:
         return self.environment in ("development", "test")
+
+    @property
+    def effective_cors_origins(self) -> list[str]:
+        if self.cors_origins is not None:
+            return self.cors_origins
+        if self.environment == "development":
+            return [
+                "http://localhost:5173",
+                "http://127.0.0.1:5173",
+                "http://localhost:4173",
+                "http://127.0.0.1:4173",
+            ]
+        return []
 
     @property
     def session_cookie_secure(self) -> bool:

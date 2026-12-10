@@ -4,12 +4,14 @@ Handles password hashing, session cookie issuance, student-to-roster
 auto-linking, and session validation.
 """
 
+from hmac import compare_digest
 from typing import Any
 
 from fastapi import APIRouter, Depends, HTTPException, Response, status
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.config import settings
 from app.core.identity import normalize_pid
 from app.core.security import (
     clear_instructor_cookie,
@@ -156,6 +158,15 @@ async def register_instructor(
     db: AsyncSession = Depends(get_db),
 ) -> dict[str, Any]:
     """Register a new instructor or TA account."""
+    if not settings.is_development or settings.instructor_invite_code is not None:
+        expected = settings.instructor_invite_code
+        provided = body.inviteCode or ""
+        if not expected or not compare_digest(provided, expected):
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="Instructor registration requires a valid invite code",
+            )
+
     email = body.email
     existing_row = await db.execute(select(Instructor).where(func.lower(Instructor.email) == email))
     if existing_row.scalar_one_or_none() is not None:

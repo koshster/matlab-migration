@@ -10,7 +10,8 @@ export interface GradebookExportInput {
 }
 
 function esc(v: string): string {
-  return /[,"\n\r]/.test(v) ? `"${v.replace(/"/g, '""')}"` : v
+  const safe = /^[=+\-@\t\r]/.test(v) ? `'${v}` : v
+  return /[,"\n\r]/.test(safe) ? `"${safe.replace(/"/g, '""')}"` : safe
 }
 
 /**

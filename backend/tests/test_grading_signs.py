@@ -20,7 +20,14 @@ from app.api.v1.assignments import (
     _resolve_slot,
 )
 from app.core.security import get_current_student_id
-from app.db.models import Assignment, AssignmentProblem, Course, Instructor, Student
+from app.db.models import (
+    Assignment,
+    AssignmentProblem,
+    Course,
+    Instructor,
+    RosterEntry,
+    Student,
+)
 from app.db.session import Base, get_db
 from app.main import app
 from app.problems.registry import problem_registry
@@ -46,7 +53,13 @@ async def db_session() -> AsyncIterator[AsyncSession]:
         session.add(course)
         await session.flush()
 
-        assignment = Assignment(course_id=course.id, slug=SLUG, title="Signs", tolerance=0.01)
+        assignment = Assignment(
+            course_id=course.id,
+            slug=SLUG,
+            title="Signs",
+            tolerance=0.01,
+            is_published=True,
+        )
         session.add(assignment)
         await session.flush()
 
@@ -59,6 +72,16 @@ async def db_session() -> AsyncIterator[AsyncSession]:
             )
         )
         session.add(Student(id=STUDENT_ID, pid="A99887766", first_name="Ada", last_name="Lovelace"))
+        session.add(
+            RosterEntry(
+                course_id=course.id,
+                student_id=STUDENT_ID,
+                pid="A99887766",
+                first_name="Ada",
+                last_name="Lovelace",
+                status="active",
+            )
+        )
         await session.commit()
         yield session
 

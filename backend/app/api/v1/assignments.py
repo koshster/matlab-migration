@@ -12,7 +12,15 @@ from sqlalchemy.orm import selectinload
 
 import app.problems  # noqa: F401 — triggers registry registration
 from app.core.security import get_current_student_id
-from app.db.models import Assignment, AssignmentProblem, Student, StudentAssignment, Submission
+from app.db.models import (
+    Assignment,
+    AssignmentProblem,
+    CourseEnrollment,
+    RosterEntry,
+    Student,
+    StudentAssignment,
+    Submission,
+)
 from app.db.session import get_db
 from app.problems.base import AnswerSubmission
 from app.problems.registry import problem_registry
@@ -354,11 +362,41 @@ async def _get_context(
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Student not found")
 
     assignment_row = await db.execute(
-        select(Assignment).where(Assignment.slug == slug).options(selectinload(Assignment.problems))
+        select(Assignment)
+        .where(Assignment.slug == slug)
+        .options(selectinload(Assignment.problems), selectinload(Assignment.targets))
     )
     assignment = assignment_row.scalar_one_or_none()
-    if not assignment:
+    if not assignment or not assignment.is_published:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Assignment not found")
+
+    roster_row = await db.execute(
+        select(RosterEntry).where(
+            RosterEntry.course_id == assignment.course_id,
+            RosterEntry.student_id == student_id,
+            RosterEntry.status == "active",
+        )
+    )
+    roster_entry = roster_row.scalar_one_or_none()
+    if roster_entry is None:
+        enrollment_row = await db.execute(
+            select(CourseEnrollment).where(
+                CourseEnrollment.course_id == assignment.course_id,
+                CourseEnrollment.student_id == student_id,
+                CourseEnrollment.status == "active",
+            )
+        )
+        if enrollment_row.scalar_one_or_none() is None:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND, detail="Assignment not found"
+            )
+
+    if assignment.audience == "selected":
+        target_ids = {t.roster_entry_id for t in assignment.targets}
+        if roster_entry is None or roster_entry.id not in target_ids:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND, detail="Assignment not found"
+            )
 
     sa_row = await db.execute(
         select(StudentAssignment).where(

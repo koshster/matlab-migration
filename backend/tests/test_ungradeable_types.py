@@ -21,7 +21,14 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_asyn
 
 from app.api.v1.assignments import GRADEABLE_TYPES, is_gradeable
 from app.core.security import get_current_student_id
-from app.db.models import Assignment, AssignmentProblem, Course, Instructor, Student
+from app.db.models import (
+    Assignment,
+    AssignmentProblem,
+    Course,
+    Instructor,
+    RosterEntry,
+    Student,
+)
 from app.db.session import Base, get_db
 from app.main import app
 
@@ -43,7 +50,13 @@ async def client() -> AsyncIterator[AsyncClient]:
         course = Course(instructor_id=instructor.id, code="MAE-008", term="Fall 2026")
         session.add(course)
         await session.flush()
-        assignment = Assignment(course_id=course.id, slug=SLUG, title="Mixed", tolerance=0.01)
+        assignment = Assignment(
+            course_id=course.id,
+            slug=SLUG,
+            title="Mixed",
+            tolerance=0.01,
+            is_published=True,
+        )
         session.add(assignment)
         await session.flush()
 
@@ -58,6 +71,16 @@ async def client() -> AsyncIterator[AsyncClient]:
                 )
             )
         session.add(Student(id=STUDENT_ID, pid="A12121212", first_name="Sam", last_name="Diaz"))
+        session.add(
+            RosterEntry(
+                course_id=course.id,
+                student_id=STUDENT_ID,
+                pid="A12121212",
+                first_name="Sam",
+                last_name="Diaz",
+                status="active",
+            )
+        )
         await session.commit()
 
         async def _db() -> AsyncIterator[AsyncSession]:

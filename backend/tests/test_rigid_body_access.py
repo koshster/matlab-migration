@@ -17,7 +17,14 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_asyn
 
 from app.api.v1.assignments import _effective_seed, _generator_params, _get_context, _resolve_slot
 from app.core.security import get_current_student_id
-from app.db.models import Assignment, AssignmentProblem, Course, Instructor, Student
+from app.db.models import (
+    Assignment,
+    AssignmentProblem,
+    Course,
+    Instructor,
+    RosterEntry,
+    Student,
+)
 from app.db.session import Base, get_db
 from app.main import app
 from app.problems.registry import problem_registry
@@ -43,6 +50,7 @@ async def _seed(session: AsyncSession, **assignment_kw: object) -> None:
         slug=SLUG,
         title="Rigid Body",
         tolerance=0.01,
+        is_published=True,
         **assignment_kw,
     )
     session.add(assignment)
@@ -58,6 +66,16 @@ async def _seed(session: AsyncSession, **assignment_kw: object) -> None:
             )
         )
     session.add(Student(id=STUDENT_ID, pid="A99998888", first_name="Rio", last_name="Marsh"))
+    session.add(
+        RosterEntry(
+            course_id=course.id,
+            student_id=STUDENT_ID,
+            pid="A99998888",
+            first_name="Rio",
+            last_name="Marsh",
+            status="active",
+        )
+    )
     await session.commit()
 
 
