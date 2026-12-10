@@ -30,7 +30,7 @@ export default function StudentDashboard() {
 
   function handleLogout() {
     setSession(null)
-    navigate('/student/login')
+    void navigate('/student/login')
   }
 
   const groups = useMemo<CourseGroup[]>(() => {
@@ -81,7 +81,7 @@ export default function StudentDashboard() {
               // Final work opens in the workspace in review mode -- the bare
               // score screen shows a number and nothing the student can learn
               // from. It is still reachable from there.
-              navigate(final ? `/assignment/${slug}?review=1` : `/assignment/${slug}`)
+              void navigate(final ? `/assignment/${slug}?review=1` : `/assignment/${slug}`)
             }}
           />
         ) : (

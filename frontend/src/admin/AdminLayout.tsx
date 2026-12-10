@@ -24,7 +24,7 @@ export default function AdminLayout({
   useEffect(() => {
     if (isError) {
       setInstructor(null)
-      navigate('/admin/login', { replace: true })
+      void navigate('/admin/login', { replace: true })
       return
     }
     const fresh = data?.instructor
@@ -37,7 +37,7 @@ export default function AdminLayout({
     logoutMutation.mutate(undefined, {
       onSettled: () => {
         setInstructor(null)
-        navigate('/admin/login')
+        void navigate('/admin/login')
       },
     })
   }

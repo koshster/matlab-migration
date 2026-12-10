@@ -39,7 +39,7 @@ export default function AdminAuthPage() {
     loginMutation.mutate(loginFields, {
       onSuccess: (data) => {
         setInstructor(data.instructor)
-        navigate('/admin')
+        void navigate('/admin')
       },
     })
   }
@@ -60,7 +60,7 @@ export default function AdminAuthPage() {
     registerMutation.mutate(body, {
       onSuccess: (data) => {
         setInstructor(data.instructor)
-        navigate('/admin')
+        void navigate('/admin')
       },
     })
   }
