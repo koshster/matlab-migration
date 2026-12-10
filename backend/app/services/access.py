@@ -48,16 +48,20 @@ def as_utc(value: datetime | None) -> datetime | None:
     return value if value.tzinfo is not None else value.replace(tzinfo=UTC)
 
 
-def effective_close_at(assignment: Assignment) -> datetime | None:
+def effective_close_at(
+    assignment: Assignment, student_assignment: StudentAssignment | None = None
+) -> datetime | None:
     """The instant this assignment stops accepting work, or None if it never does.
 
-    ``allow_late`` is what makes ``hard_deadline_at`` meaningful: with late work
-    permitted, the due date is advisory and the hard deadline is the real
-    cutoff. With late work forbidden, the earliest configured boundary closes
-    it -- taking the minimum rather than trusting ``due_at`` blindly keeps a
-    misconfigured pair (hard deadline before due date) from silently extending
-    the assignment.
+    Per-student ``due_at_override`` (when present) supersedes the assignment's
+    global deadline. Otherwise ``allow_late`` makes ``hard_deadline_at``
+    meaningful; with late work forbidden, the earliest configured boundary
+    closes it.
     """
+    override = getattr(student_assignment, "due_at_override", None)
+    if override is not None:
+        return as_utc(override)
+
     due = as_utc(assignment.due_at)
     hard = as_utc(assignment.hard_deadline_at)
     if assignment.allow_late:
@@ -91,7 +95,7 @@ def compute_access(
     now: datetime | None = None,
 ) -> AccessState:
     """Resolve assignment-level access. The only place `closed` is decided."""
-    closes_at = effective_close_at(assignment)
+    closes_at = effective_close_at(assignment, student_assignment)
 
     reason: CloseReason | None = None
     if student_assignment.submitted_at is not None:

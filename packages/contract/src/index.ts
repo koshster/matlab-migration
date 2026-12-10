@@ -834,6 +834,11 @@ export interface components {
             submittedAt: string | null;
             /** Format: date-time */
             lastActivityAt: string | null;
+            /** Format: date-time */
+            dueAtOverride?: string | null;
+            extraAttempts?: number;
+            scoreOverride?: number | null;
+            overrideReason?: string | null;
             problems: components["schemas"]["GradebookCell"][];
         };
         GradebookCell: {

@@ -1439,6 +1439,18 @@ components:
           type: string
           format: date-time
           nullable: true
+        dueAtOverride:
+          type: string
+          format: date-time
+          nullable: true
+        extraAttempts:
+          type: integer
+        scoreOverride:
+          type: number
+          nullable: true
+        overrideReason:
+          type: string
+          nullable: true
         problems:
           type: array
           items:

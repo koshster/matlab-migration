@@ -9,19 +9,29 @@ denominator. A student who never started still appears as `not_started`, which
 is exactly the signal an instructor is looking for.
 """
 
+import secrets
 import statistics
 import uuid
-from datetime import datetime
+from datetime import UTC, datetime
 from typing import Any
 
 from fastapi import APIRouter, Depends, HTTPException, status
+from pydantic import BaseModel, Field
 from sqlalchemy import and_, case, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
-from app.api.v1.assignments import is_gradeable
+from app.api.v1.assignments import (
+    _effective_seed,
+    _generator_for,
+    _generator_params,
+    _generic_solution_answers,
+    _solution_answers,
+    is_gradeable,
+)
 from app.db.models import (
     Assignment,
+    AssignmentProblem,
     Instructor,
     RosterEntry,
     Student,
@@ -29,8 +39,16 @@ from app.db.models import (
     Submission,
 )
 from app.db.session import get_db
-from app.services.access import compute_access, effective_close_at, isoformat_utc
+from app.services.access import (
+    as_utc,
+    compute_access,
+    effective_close_at,
+    isoformat_utc,
+    problem_access,
+)
 from app.services.authz import assert_course_role, require_instructor
+from app.services.problem_display import build_display_payload
+from app.services.scoring import resolve_saved_answers
 
 router = APIRouter(tags=["admin-grades"])
 
@@ -173,6 +191,12 @@ async def get_gradebook(
 
         row_status, state = _student_status(assignment, sa, attempted)
         is_final = state is not None and state.closed
+        has_override = sa is not None and sa.score_override is not None
+        effective_earned = (
+            float(sa.score_override)
+            if (sa is not None and sa.score_override is not None)
+            else earned
+        )
         out_rows.append(
             {
                 "studentId": str(student.id) if student else None,
@@ -181,10 +205,14 @@ async def get_gradebook(
                 "status": row_status,
                 # Withheld until the work is final: a partial score shown as a
                 # grade would misrepresent a student mid-assignment.
-                "earned": earned if is_final else None,
+                "earned": effective_earned if (is_final or has_override) else None,
                 "total": total_points,
                 "submittedAt": isoformat_utc(sa.submitted_at) if sa else None,
                 "lastActivityAt": isoformat_utc(last_activity),
+                "dueAtOverride": isoformat_utc(sa.due_at_override) if sa else None,
+                "extraAttempts": sa.extra_attempts if sa else 0,
+                "scoreOverride": sa.score_override if sa else None,
+                "overrideReason": sa.override_reason if sa else None,
                 "problems": cells,
             }
         )
@@ -255,11 +283,11 @@ async def get_analytics(
         state = compute_access(assignment, sa)
         if state.close_reason == "submitted":
             submitted += 1
-        if state.closed:
+        if state.closed or sa.score_override is not None:
             closed += 1
             # Only final work enters the distribution; mixing in half-finished
             # sessions would drag every average toward zero.
-            scores.append(earned)
+            scores.append(float(sa.score_override) if sa.score_override is not None else earned)
 
     return {
         "assignmentId": str(assignment.id),
@@ -328,3 +356,278 @@ async def reset_student_attempt(
 
     await db.delete(sa)
     await db.commit()
+
+
+class StudentAccommodationUpdate(BaseModel):
+    """Per-student accommodations and manual score override."""
+
+    dueAtOverride: datetime | None = None
+    extraAttempts: int | None = Field(default=None, ge=0, le=100)
+    scoreOverride: float | None = Field(default=None, ge=0.0)
+    overrideReason: str | None = Field(default=None, max_length=512)
+
+
+async def _load_student_on_roster(
+    db: AsyncSession, course_id: uuid.UUID, student_id: uuid.UUID
+) -> tuple[RosterEntry, Student]:
+    """Return (RosterEntry, Student) if enrolled on the course roster, or raise 404."""
+    row = await db.execute(
+        select(RosterEntry, Student)
+        .join(RosterEntry, RosterEntry.student_id == Student.id)
+        .where(
+            RosterEntry.course_id == course_id,
+            Student.id == student_id,
+        )
+        .limit(1)
+    )
+    pair = row.one_or_none()
+    if pair is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Student is not enrolled in this course",
+        )
+    return pair[0], pair[1]
+
+
+def _replay_problem(
+    ap: AssignmentProblem,
+    index: int,
+    sa: StudentAssignment,
+    subs: list[Submission],
+    assignment: Assignment,
+    now: datetime,
+) -> dict[str, Any]:
+    """Reconstruct a student's generated problem, reference solution, and attempt history."""
+    slot = index - 1
+    attempts = [
+        {
+            "id": str(s.id),
+            "attemptNumber": s.attempt_number,
+            "answers": s.answers,
+            "rawScore": round(s.raw_score, 4),
+            "netScore": round(s.net_score, 4),
+            "isPassed": s.is_passed,
+            "fieldVerdicts": s.field_verdicts,
+            "submittedAt": isoformat_utc(s.submitted_at),
+        }
+        for s in subs
+    ]
+    base: dict[str, Any] = {
+        "problemId": str(ap.id),
+        "index": index,
+        "problemType": ap.problem_type,
+        "points": float(ap.points),
+        "isPassed": any(s.is_passed for s in subs),
+        "bestNetScore": round(max((s.net_score for s in subs), default=0.0), 4),
+        "attemptCount": len(subs),
+        "attempts": attempts,
+    }
+    if not is_gradeable(ap.problem_type):
+        return {
+            **base,
+            "prompt": {"title": f"Problem {index}", "body": "", "notes": []},
+            "geometry": None,
+            "answerSchema": {"groups": []},
+            "correctAnswers": None,
+            "latestAnswers": {},
+            "latestVerdicts": {},
+        }
+
+    generator = _generator_for(ap)
+    seed = _effective_seed(sa, slot)
+    params = _generator_params(ap, index)
+    display = generator.generate(seed=seed, params=params)
+    geometry, answer_schema = build_display_payload(ap.problem_type, display, params)
+    field_keys = [f["key"] for g in answer_schema["groups"] for f in g["fields"]]
+    decimals_by_key = {
+        f["key"]: f.get("decimals") for g in answer_schema["groups"] for f in g["fields"]
+    }
+    if ap.problem_type == "truss":
+        correct_answers = _solution_answers(
+            generator, seed, params, geometry["members"], decimals_by_key
+        )
+    else:
+        correct_answers = _generic_solution_answers(
+            generator, seed, params, field_keys, decimals_by_key
+        )
+
+    state = compute_access(assignment, sa, now=now)
+    access = problem_access(state, subs)
+    latest_answers = resolve_saved_answers(slot, sa.draft_answers, subs, access, field_keys)
+    latest_verdicts = subs[-1].field_verdicts if subs else {}
+
+    return {
+        **base,
+        "prompt": {
+            "title": display.title,
+            "body": display.instructions,
+            "notes": [],
+        },
+        "geometry": geometry,
+        "answerSchema": answer_schema,
+        "correctAnswers": correct_answers,
+        "latestAnswers": latest_answers,
+        "latestVerdicts": latest_verdicts,
+    }
+
+
+@router.get(
+    "/assignments/{assignment_id}/students/{student_id}",
+    summary="Inspect a student's generated problems, attempts, and accommodations",
+)
+async def get_student_submission_detail(
+    assignment_id: uuid.UUID,
+    student_id: uuid.UUID,
+    instructor: Instructor = Depends(require_instructor),
+    db: AsyncSession = Depends(get_db),
+) -> dict[str, Any]:
+    """Return full problem replay, attempt history, and override metadata for one student."""
+    assignment = await _load_assignment(db, assignment_id)
+    await assert_course_role(db, assignment.course_id, instructor, minimum="reader")
+    entry, student = await _load_student_on_roster(db, assignment.course_id, student_id)
+
+    sa_row = await db.execute(
+        select(StudentAssignment).where(
+            StudentAssignment.assignment_id == assignment_id,
+            StudentAssignment.student_id == student_id,
+        )
+    )
+    sa = sa_row.scalar_one_or_none()
+    if sa is None:
+        return {
+            "assignmentId": str(assignment.id),
+            "student": {
+                "id": str(student.id),
+                "name": _display_name(entry, student),
+                "email": entry.email,
+                "pid": student.pid,
+            },
+            "started": False,
+            "seed": None,
+            "startedAt": None,
+            "submittedAt": None,
+            "finalizedAt": None,
+            "finalScore": None,
+            "dueAtOverride": None,
+            "extraAttempts": 0,
+            "scoreOverride": None,
+            "overrideReason": None,
+            "assignmentMaxAttempts": assignment.max_attempts,
+            "effectiveMaxAttempts": assignment.max_attempts,
+            "effectiveDueAt": isoformat_utc(effective_close_at(assignment)),
+            "problems": [],
+        }
+
+    sub_rows = await db.execute(
+        select(Submission)
+        .where(Submission.student_assignment_id == sa.id)
+        .order_by(Submission.attempt_number.asc(), Submission.submitted_at.asc())
+    )
+    subs_by_problem: dict[uuid.UUID, list[Submission]] = {}
+    for sub in sub_rows.scalars().all():
+        subs_by_problem.setdefault(sub.assignment_problem_id, []).append(sub)
+
+    now = datetime.now(UTC)
+    problems_sorted = sorted(assignment.problems, key=lambda p: p.order_index)
+    problems_out = [
+        _replay_problem(ap, idx, sa, subs_by_problem.get(ap.id, []), assignment, now)
+        for idx, ap in enumerate(problems_sorted, start=1)
+    ]
+
+    return {
+        "assignmentId": str(assignment.id),
+        "student": {
+            "id": str(student.id),
+            "name": _display_name(entry, student),
+            "email": entry.email,
+            "pid": student.pid,
+        },
+        "started": True,
+        "seed": sa.seed,
+        "startedAt": isoformat_utc(sa.started_at),
+        "submittedAt": isoformat_utc(sa.submitted_at),
+        "finalizedAt": isoformat_utc(sa.finalized_at),
+        "finalScore": round(sa.final_score, 4) if sa.final_score is not None else None,
+        "dueAtOverride": isoformat_utc(sa.due_at_override),
+        "extraAttempts": sa.extra_attempts,
+        "scoreOverride": round(sa.score_override, 4) if sa.score_override is not None else None,
+        "overrideReason": sa.override_reason,
+        "assignmentMaxAttempts": assignment.max_attempts,
+        "effectiveMaxAttempts": (
+            assignment.max_attempts + (sa.extra_attempts or 0)
+            if assignment.max_attempts is not None
+            else None
+        ),
+        "effectiveDueAt": isoformat_utc(effective_close_at(assignment, sa)),
+        "problems": problems_out,
+    }
+
+
+@router.patch(
+    "/assignments/{assignment_id}/students/{student_id}",
+    summary="Update a student's deadline extension, extra attempts, or score override",
+)
+async def update_student_accommodations(
+    assignment_id: uuid.UUID,
+    student_id: uuid.UUID,
+    body: StudentAccommodationUpdate,
+    instructor: Instructor = Depends(require_instructor),
+    db: AsyncSession = Depends(get_db),
+) -> dict[str, Any]:
+    """Grant per-student accommodations or override final score (TA+ role)."""
+    assignment = await _load_assignment(db, assignment_id)
+    await assert_course_role(db, assignment.course_id, instructor, minimum="ta")
+    await _load_student_on_roster(db, assignment.course_id, student_id)
+
+    sa_row = await db.execute(
+        select(StudentAssignment).where(
+            StudentAssignment.assignment_id == assignment_id,
+            StudentAssignment.student_id == student_id,
+        )
+    )
+    sa = sa_row.scalar_one_or_none()
+    if sa is None:
+        sa = StudentAssignment(
+            student_id=student_id,
+            assignment_id=assignment.id,
+            seed=secrets.randbelow(100_000) + 1,
+        )
+        db.add(sa)
+
+    fields = body.model_fields_set
+    if "dueAtOverride" in fields:
+        sa.due_at_override = as_utc(body.dueAtOverride) if body.dueAtOverride is not None else None
+        if (
+            sa.due_at_override is not None
+            and sa.due_at_override > datetime.now(UTC)
+            and sa.submitted_at is None
+        ):
+            sa.finalized_at = None
+
+    if "extraAttempts" in fields and body.extraAttempts is not None:
+        sa.extra_attempts = body.extraAttempts
+
+    if "scoreOverride" in fields:
+        sa.score_override = body.scoreOverride
+
+    if "overrideReason" in fields:
+        reason = body.overrideReason.strip() if body.overrideReason is not None else None
+        sa.override_reason = reason or None
+
+    await db.commit()
+    await db.refresh(sa)
+
+    return {
+        "assignmentId": str(assignment.id),
+        "studentId": str(student_id),
+        "dueAtOverride": isoformat_utc(sa.due_at_override),
+        "extraAttempts": sa.extra_attempts,
+        "scoreOverride": round(sa.score_override, 4) if sa.score_override is not None else None,
+        "overrideReason": sa.override_reason,
+        "effectiveMaxAttempts": (
+            assignment.max_attempts + (sa.extra_attempts or 0)
+            if assignment.max_attempts is not None
+            else None
+        ),
+        "effectiveDueAt": isoformat_utc(effective_close_at(assignment, sa)),
+    }
