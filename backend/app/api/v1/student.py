@@ -93,7 +93,7 @@ async def list_student_invitations(
     invitations: list[dict[str, Any]] = []
     for entry in invitation_entries:
         course = entry.course
-        pub_count = sum(1 for a in course.assignments if a.is_published or a.is_active)
+        pub_count = sum(1 for a in course.assignments if a.is_published)
         invitations.append(
             {
                 "id": str(entry.id),
@@ -169,7 +169,7 @@ async def accept_invitation(
     await db.refresh(entry)
 
     course = entry.course
-    pub_count = sum(1 for a in course.assignments if a.is_published or a.is_active)
+    pub_count = sum(1 for a in course.assignments if a.is_published)
     return _student_course_summary(course, pub_count, entry.accepted_at or now)
 
 
@@ -239,7 +239,7 @@ async def list_student_courses(
             continue
         seen_courses.add(entry.course_id)
         course = entry.course
-        pub_count = sum(1 for a in course.assignments if a.is_published or a.is_active)
+        pub_count = sum(1 for a in course.assignments if a.is_published)
         result.append(
             _student_course_summary(course, pub_count, entry.accepted_at or entry.invited_at)
         )
@@ -315,7 +315,7 @@ async def list_student_assignments(
                 select(Assignment)
                 .where(
                     Assignment.course_id.in_(active_course_ids),
-                    (Assignment.is_published.is_(True) | Assignment.is_active.is_(True)),
+                    Assignment.is_published.is_(True),
                 )
                 .options(
                     selectinload(Assignment.course),

@@ -181,18 +181,40 @@ describe('assignment builder', () => {
         ]),
       ),
     )
-    const user = userEvent.setup()
+    server.use(
+      http.get('*/api/v1/admin/assignments/:id', () =>
+        HttpResponse.json({
+          id: DRAFT,
+          courseId: COURSE_ID,
+          title: 'Legacy Choice Quiz',
+          slug: 'legacy-choice-quiz',
+          instructions: '',
+          dueAt: null,
+          opensAt: null,
+          hardDeadlineAt: null,
+          allowLate: false,
+          revealSolutionsAfterClose: false,
+          tolerance: 0.01,
+          feedbackMode: 'per_field',
+          maxAttempts: null,
+          isPublished: false,
+          audience: 'all',
+          targetEntryIds: [],
+          problems: [
+            { orderIndex: 1, problemType: 'truss', params: { support_case: 3 }, points: 1 },
+            { orderIndex: 2, problemType: 'truss', params: { support_case: 4 }, points: 1 },
+          ],
+        }),
+      ),
+    )
     openBuilder(DRAFT)
-    await screen.findByText(/3 problems/)
-
-    await user.click(screen.getByRole('button', { name: /Standard \(8\)/ }))
-    await screen.findByText(/8 problems/)
+    await screen.findByText(/2 problems/)
 
     const selects = screen.getAllByLabelText<HTMLSelectElement>('Support Configuration')
-    // The ramp wrote 3,3,4,4,5,5,6,6 — 3 is a real choice, 4 upwards is not.
+    // 3 is a real choice, 4 is no longer in the catalogue.
     expect(selects[0].value).toBe('3')
-    expect(selects[2].value).toBe('4')
-    expect(within(selects[2]).getByRole('option', { name: 'Unknown (4)' })).toBeInTheDocument()
+    expect(selects[1].value).toBe('4')
+    expect(within(selects[1]).getByRole('option', { name: 'Unknown (4)' })).toBeInTheDocument()
   })
 
   it('applies a difficulty ramp preset', async () => {
@@ -215,12 +237,12 @@ describe('assignment builder', () => {
     await user.click(screen.getByRole('button', { name: /Gentle \(6\)/ }))
     expect(await screen.findByText(/unsaved changes/i)).toBeInTheDocument()
 
-    await user.click(screen.getByRole('button', { name: /save changes/i }))
+    await user.click(screen.getAllByRole('button', { name: /save changes/i })[0])
 
     await waitFor(() => {
       expect(screen.queryByText(/unsaved changes/i)).toBeNull()
     })
-    expect(await screen.findByRole('button', { name: /^saved$/i })).toBeDisabled()
+    expect((await screen.findAllByRole('button', { name: /^saved$/i }))[0]).toBeDisabled()
   })
 
   it('persists problem slots so a reopen shows the saved ramp', async () => {
@@ -228,8 +250,8 @@ describe('assignment builder', () => {
     const first = openBuilder(DRAFT)
     await screen.findByText(/3 problems/)
     await user.click(screen.getByRole('button', { name: /Gentle \(6\)/ }))
-    await user.click(screen.getByRole('button', { name: /save changes/i }))
-    await screen.findByRole('button', { name: /^saved$/i })
+    await user.click(screen.getAllByRole('button', { name: /save changes/i })[0])
+    await screen.findAllByRole('button', { name: /^saved$/i })
     first.unmount()
 
     openBuilder(DRAFT)
@@ -267,7 +289,7 @@ describe('assignment builder', () => {
     await screen.findByText(/no problems yet/i)
 
     // A published empty assignment is a dead end for the student.
-    expect(screen.getByRole('button', { name: /^publish$/i })).toBeDisabled()
+    expect(screen.getAllByRole('button', { name: /^publish$/i })[0]).toBeDisabled()
   })
 
   it('publishes a draft and reflects who can see it', async () => {
@@ -276,7 +298,7 @@ describe('assignment builder', () => {
     await screen.findByText(/3 problems/)
     expect(screen.getByText('Draft')).toBeInTheDocument()
 
-    await user.click(screen.getByRole('button', { name: /^publish$/i }))
+    await user.click(screen.getAllByRole('button', { name: /^publish$/i })[0])
 
     expect(await screen.findByText('Published')).toBeInTheDocument()
     expect(screen.getByText(/1 selected students/)).toBeInTheDocument()
@@ -337,7 +359,7 @@ describe('assignment builder', () => {
     const slug = screen.getByLabelText(/url slug/i)
     await user.clear(slug)
     await user.type(slug, 'truss-fall-2026')
-    await user.click(screen.getByRole('button', { name: /save changes/i }))
+    await user.click(screen.getAllByRole('button', { name: /save changes/i })[0])
 
     expect(await screen.findByText(/slug is already used/i)).toBeInTheDocument()
   })

@@ -1869,7 +1869,9 @@ components:
         savedAnswers:
           type: object
           additionalProperties:
-            type: number
+            oneOf:
+              - type: number
+              - type: string
             nullable: true
         attemptCount:
           type: integer
@@ -1892,7 +1894,9 @@ components:
           type: object
           nullable: true
           additionalProperties:
-            type: number
+            oneOf:
+              - type: number
+              - type: string
           description: >
             Reference solution, keyed like `savedAnswers`. Populated ONLY when
             the assignment is closed AND the instructor enabled solution
@@ -1949,11 +1953,15 @@ components:
           example: F
         type:
           type: string
-          enum: [number]
+          enum: [number, enum]
         decimals:
           type: integer
           nullable: true
           example: 2
+        options:
+          type: array
+          items:
+            type: string
 
     # -------------------------------------------------------------------------
     # TrussGeometry — concrete geometry type for problemType="truss"
@@ -2112,7 +2120,9 @@ components:
         answers:
           type: object
           additionalProperties:
-            type: number
+            oneOf:
+              - type: number
+              - type: string
             nullable: true
 
     SavedResponse:

@@ -101,9 +101,9 @@ export default function AssignmentBuilder() {
       breadcrumb={
         <Link
           to={`/admin/courses/${draft.courseId}`}
-          className="text-gray-500 hover:text-blue-700"
+          className="inline-flex items-center gap-1 rounded-md border border-gray-300 bg-white px-2.5 py-1 text-xs font-medium text-gray-700 hover:bg-gray-50 hover:text-blue-700"
         >
-          Back to course
+          ← Back to course
         </Link>
       }
     >
@@ -135,13 +135,15 @@ export default function AssignmentBuilder() {
 
         <div className="flex shrink-0 items-center gap-2">
           <button
+            type="button"
             onClick={handleSave}
             disabled={!dirty || update.isPending}
-            className="rounded-md bg-blue-600 px-4 py-2 text-sm font-medium text-white hover:bg-blue-700 disabled:opacity-50"
+            className="rounded-md border border-gray-300 bg-white px-4 py-2 text-sm font-medium text-gray-700 hover:border-blue-400 disabled:opacity-40"
           >
             {update.isPending ? 'Saving…' : dirty ? 'Save changes' : 'Saved'}
           </button>
           <button
+            type="button"
             onClick={() => { publish.mutate(!draft.isPublished) }}
             disabled={publish.isPending || (!draft.isPublished && !canPublish)}
             title={
@@ -149,7 +151,12 @@ export default function AssignmentBuilder() {
                 ? 'Add at least one problem before publishing'
                 : undefined
             }
-            className="rounded-md border border-gray-300 px-4 py-2 text-sm font-medium text-gray-700 hover:border-blue-400 hover:text-blue-700 disabled:opacity-50"
+            className={[
+              'rounded-md px-4 py-2 text-sm font-medium disabled:opacity-40',
+              draft.isPublished
+                ? 'border border-gray-300 bg-white text-gray-700 hover:bg-gray-50'
+                : 'bg-blue-600 text-white hover:bg-blue-700',
+            ].join(' ')}
           >
             {publish.isPending
               ? 'Working…'
@@ -323,19 +330,46 @@ export default function AssignmentBuilder() {
         </Section>
       </div>
 
-      <div className="mt-8 flex justify-between">
+      <div className="mt-8 flex flex-wrap items-center justify-between gap-3 border-t border-gray-200 pt-5">
         <button
+          type="button"
           onClick={() => { void navigate(`/admin/courses/${draft.courseId}`) }}
-          className="text-sm text-gray-500 hover:underline"
+          className="rounded-md border border-gray-300 bg-white px-4 py-2 text-sm font-medium text-gray-700 hover:bg-gray-50"
         >
           ← Back to course
         </button>
+
+        <div className="flex items-center gap-2">
+          <button
+            type="button"
+            onClick={handleSave}
+            disabled={!dirty || update.isPending}
+            className="rounded-md border border-gray-300 bg-white px-4 py-2 text-sm font-medium text-gray-700 hover:border-blue-400 disabled:opacity-40"
+          >
+            {update.isPending ? 'Saving…' : dirty ? 'Save changes' : 'Saved'}
+          </button>
+          <button
+            type="button"
+            onClick={() => { publish.mutate(!draft.isPublished) }}
+            disabled={(!draft.isPublished && !canPublish) || publish.isPending}
+            className={[
+              'rounded-md px-4 py-2 text-sm font-medium disabled:opacity-40',
+              draft.isPublished
+                ? 'border border-gray-300 bg-white text-gray-700 hover:bg-gray-50'
+                : 'bg-blue-600 text-white hover:bg-blue-700',
+            ].join(' ')}
+          >
+            {draft.isPublished ? 'Unpublish' : 'Publish'}
+          </button>
+        </div>
       </div>
 
       {previewIndex !== null && (
         <PreviewModal
           assignmentId={assignmentId}
           index={previewIndex}
+          hasUnsavedChanges={dirty}
+          onSaveFirst={handleSave}
           onClose={() => { setPreviewIndex(null) }}
         />
       )}

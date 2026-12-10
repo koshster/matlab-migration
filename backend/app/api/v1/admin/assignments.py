@@ -219,6 +219,27 @@ async def get_assignment(
     return _admin_assignment_detail(assignment)
 
 
+@router.delete(
+    "/assignments/{assignment_id}",
+    status_code=status.HTTP_204_NO_CONTENT,
+    summary="Delete an assignment",
+)
+async def delete_assignment(
+    assignment_id: uuid.UUID,
+    instructor: Instructor = Depends(require_instructor),
+    db: AsyncSession = Depends(get_db),
+) -> None:
+    """Delete an assignment and its child problems/submissions."""
+    row = await db.execute(select(Assignment).where(Assignment.id == assignment_id))
+    assignment = row.scalar_one_or_none()
+    if assignment is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Assignment not found")
+
+    await assert_course_role(db, assignment.course_id, instructor, minimum="instructor")
+    await db.delete(assignment)
+    await db.commit()
+
+
 @router.patch(
     "/assignments/{assignment_id}",
     summary="Update assignment settings and problem slots",
@@ -418,7 +439,7 @@ async def preview_assignment_problem(
     params = {"problem_id": index, **(ap.params or {})}
     display = generator.generate(seed=seed, params=params)
 
-    geometry, answer_schema = build_display_payload(ap.problem_type, display)
+    geometry, answer_schema = build_display_payload(ap.problem_type, display, params)
 
     return {
         "schemaVersion": 1,

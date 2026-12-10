@@ -294,7 +294,10 @@ async def test_cors_allows_trusted_dev_origin_and_rejects_untrusted(
     from app.core.config import settings
 
     assert "http://localhost:5173" in Settings(environment="development").effective_cors_origins
-    assert Settings(environment="production").effective_cors_origins == []
+    assert (
+        Settings(environment="production", secret_key="a-real-prod-secret").effective_cors_origins
+        == []
+    )
 
     client, _ = sec_client
 
@@ -350,3 +353,40 @@ async def test_sqli_like_inputs_do_not_bypass_auth_or_error(
     client.cookies.set(INSTRUCTOR_COOKIE, create_instructor_token(ids["inst_a"]))
     uuid_res = await client.get("/api/v1/admin/courses/not-a-uuid")
     assert uuid_res.status_code == 422
+
+
+@pytest.mark.asyncio
+async def test_reset_student_attempt_requires_ta_and_clears_submissions(
+    sec_client: tuple[AsyncClient, dict[str, uuid.UUID]],
+) -> None:
+    client, ids = sec_client
+
+    # Student opens and submits the assignment first.
+    client.cookies.set(STUDENT_COOKIE, create_student_token(ids["student_a"]))
+    assert (await client.get("/api/v1/assignments/sec-test-hw1")).status_code == 200
+    assert (await client.post("/api/v1/assignments/sec-test-hw1/submit")).status_code == 200
+
+    # Non-member instructor cannot reset it (404).
+    client.cookies.set(INSTRUCTOR_COOKIE, create_instructor_token(ids["inst_b"]))
+    assert (
+        await client.delete(
+            f"/api/v1/admin/assignments/{ids['assignment_a']}/students/{ids['student_a']}/attempt"
+        )
+    ).status_code == 404
+
+    # Course owner can reset it (204), and a second reset returns 404.
+    client.cookies.set(INSTRUCTOR_COOKIE, create_instructor_token(ids["inst_a"]))
+    res = await client.delete(
+        f"/api/v1/admin/assignments/{ids['assignment_a']}/students/{ids['student_a']}/attempt"
+    )
+    assert res.status_code == 204
+    res_again = await client.delete(
+        f"/api/v1/admin/assignments/{ids['assignment_a']}/students/{ids['student_a']}/attempt"
+    )
+    assert res_again.status_code == 404
+
+    # Student can now open and work on the assignment again.
+    client.cookies.set(STUDENT_COOKIE, create_student_token(ids["student_a"]))
+    reopen = await client.get("/api/v1/assignments/sec-test-hw1")
+    assert reopen.status_code == 200
+    assert reopen.json()["locked"] is False

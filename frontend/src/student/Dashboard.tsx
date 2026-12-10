@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { useNavigate, useSearchParams } from 'react-router-dom'
 import { useStudentAssignments, useStudentInvitations } from '../api/hooks'
 import type { StudentAssignmentItem } from '../api/hooks'
 import { useSession, useSetSession } from '../context/SessionContext'
@@ -23,7 +23,9 @@ export default function StudentDashboard() {
   const session = useSession()
   const setSession = useSetSession()
   const navigate = useNavigate()
+  const [searchParams, setSearchParams] = useSearchParams()
   const [selectedCourseId, setSelectedCourseId] = useState<string | null>(null)
+  const assignmentSlug = searchParams.get('assignment')
 
   const { data: assignments, isLoading, isError } = useStudentAssignments()
   const { data: invitations } = useStudentInvitations()
@@ -47,14 +49,25 @@ export default function StudentDashboard() {
     return [...byCourse.values()]
   }, [assignments])
 
-  const selectedGroup = selectedCourseId ? groups.find((g) => g.id === selectedCourseId) ?? null : null
+  const clearSelection = () => {
+    setSelectedCourseId(null)
+    if (assignmentSlug) {
+      setSearchParams({}, { replace: true })
+    }
+  }
+
+  const selectedGroup = selectedCourseId
+    ? groups.find((g) => g.id === selectedCourseId) ?? null
+    : assignmentSlug
+      ? groups.find((g) => g.assignments.some((a) => a.slug === assignmentSlug)) ?? null
+      : null
   const hasInvitations = (invitations?.length ?? 0) > 0
 
   return (
     <main className="flex min-h-screen flex-col bg-gray-50">
       <header className="flex h-14 items-center justify-between border-b border-gray-200 bg-white px-6">
         <button
-          onClick={() => { setSelectedCourseId(null) }}
+          onClick={clearSelection}
           className="text-sm font-semibold text-gray-800 hover:text-blue-600"
         >
           Statics Platform
@@ -76,7 +89,7 @@ export default function StudentDashboard() {
         {selectedGroup ? (
           <CourseAssignments
             group={selectedGroup}
-            onBack={() => { setSelectedCourseId(null) }}
+            onBack={clearSelection}
             onOpen={(slug, final) => {
               // Final work opens in the workspace in review mode -- the bare
               // score screen shows a number and nothing the student can learn

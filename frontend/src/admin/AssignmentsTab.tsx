@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { useCourseAssignments, useCreateAssignment } from '../api/hooks'
+import { useCourseAssignments, useCreateAssignment, useDeleteAssignment } from '../api/hooks'
 import type { AdminAssignmentSummary } from '../api/hooks'
 
 function slugify(title: string): string {
@@ -14,9 +14,11 @@ function slugify(title: string): string {
 export default function AssignmentsTab({
   courseId,
   canManage,
+  onViewGrades,
 }: {
   courseId: string
   canManage: boolean
+  onViewGrades?: (assignmentId: string) => void
 }) {
   const { data: assignments, isLoading, isError } = useCourseAssignments(courseId)
   const [creating, setCreating] = useState(false)
@@ -69,7 +71,13 @@ export default function AssignmentsTab({
       ) : (
         <ul className="flex flex-col gap-3">
           {list.map((assignment) => (
-            <AssignmentRow key={assignment.id} assignment={assignment} />
+            <AssignmentRow
+              key={assignment.id}
+              assignment={assignment}
+              courseId={courseId}
+              canManage={canManage}
+              onViewGrades={onViewGrades}
+            />
           ))}
         </ul>
       )}
@@ -77,15 +85,23 @@ export default function AssignmentsTab({
   )
 }
 
-function AssignmentRow({ assignment }: { assignment: AdminAssignmentSummary }) {
+function AssignmentRow({
+  assignment,
+  courseId,
+  canManage,
+  onViewGrades,
+}: {
+  assignment: AdminAssignmentSummary
+  courseId: string
+  canManage: boolean
+  onViewGrades?: (assignmentId: string) => void
+}) {
   const navigate = useNavigate()
+  const deleteMutation = useDeleteAssignment(courseId)
 
   return (
     <li>
-      <button
-        onClick={() => { void navigate(`/admin/assignments/${assignment.id}`) }}
-        className="flex w-full items-center justify-between rounded-lg border border-gray-200 bg-white p-4 text-left transition-colors hover:border-blue-400"
-      >
+      <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-gray-200 bg-white p-4">
         <div>
           <div className="flex items-center gap-2">
             <span className="font-semibold text-gray-900">{assignment.title}</span>
@@ -111,10 +127,43 @@ function AssignmentRow({ assignment }: { assignment: AdminAssignmentSummary }) {
               : ''}
           </p>
         </div>
-        <span aria-hidden="true" className="text-gray-300">
-          →
-        </span>
-      </button>
+        <div className="flex items-center gap-2">
+          {onViewGrades && (
+            <button
+              type="button"
+              onClick={() => { onViewGrades(assignment.id) }}
+              className="rounded-md border border-gray-300 bg-white px-3 py-1.5 text-xs font-medium text-gray-700 hover:bg-gray-50"
+            >
+              Grades
+            </button>
+          )}
+          <button
+            type="button"
+            onClick={() => { void navigate(`/admin/assignments/${assignment.id}`) }}
+            className="inline-flex items-center gap-1 rounded-md bg-blue-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-blue-700"
+          >
+            Edit <span aria-hidden="true">→</span>
+          </button>
+          {canManage && (
+            <button
+              type="button"
+              disabled={deleteMutation.isPending}
+              onClick={() => {
+                if (
+                  window.confirm(
+                    `Delete "${assignment.title}"? This removes all problems and student submissions for this assignment.`,
+                  )
+                ) {
+                  deleteMutation.mutate(assignment.id)
+                }
+              }}
+              className="rounded-md border border-red-200 px-2.5 py-1.5 text-xs font-medium text-red-600 hover:bg-red-50 disabled:opacity-40"
+            >
+              Delete
+            </button>
+          )}
+        </div>
+      </div>
     </li>
   )
 }

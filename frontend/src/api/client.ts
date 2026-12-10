@@ -20,6 +20,9 @@ async function apiFetch<T>(path: string, init?: RequestInit): Promise<T> {
     const body: unknown = await res.json().catch(() => null)
     throw new ApiError(res.status, body)
   }
+  if (res.status === 204 || res.headers.get('content-length') === '0') {
+    return undefined as T
+  }
   return res.json() as Promise<T>
 }
 

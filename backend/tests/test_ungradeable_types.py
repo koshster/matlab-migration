@@ -60,8 +60,37 @@ async def client() -> AsyncIterator[AsyncClient]:
         session.add(assignment)
         await session.flush()
 
-        # Slot 1 is gradeable, slot 2 is not, slot 3 is not even registered.
-        for i, ptype in enumerate(("truss", "beam", "banana")):
+        # Slot 1 is gradeable, slot 2 is registered-but-ungradeable, slot 3 is not registered.
+        from app.problems.base import ProblemDisplayData
+        from app.problems.registry import problem_registry
+
+        class _StubGenerator:
+            problem_type = "stub_ungradeable"
+            display_name = "Stub"
+            params_schema: list[object] = []
+
+            def generate(
+                self, seed: int, params: dict[str, object] | None = None
+            ) -> ProblemDisplayData:
+                return ProblemDisplayData(
+                    problem_type="stub_ungradeable",
+                    seed=seed,
+                    title="Stub",
+                    instructions="Stub",
+                )
+
+            def solve(
+                self, seed: int, params: dict[str, object] | None = None
+            ) -> dict[str, object]:
+                return {}
+
+            def check(self, *args: object, **kwargs: object) -> object:
+                raise NotImplementedError
+
+        if "stub_ungradeable" not in problem_registry.list_types():
+            problem_registry.register(_StubGenerator())  # type: ignore[arg-type]
+
+        for i, ptype in enumerate(("truss", "stub_ungradeable", "banana")):
             session.add(
                 AssignmentProblem(
                     assignment_id=assignment.id,
@@ -96,10 +125,11 @@ async def client() -> AsyncIterator[AsyncClient]:
 
 
 def test_gradeable_types_are_exactly_those_with_solvers() -> None:
-    assert frozenset({"truss", "rigid_body"}) == GRADEABLE_TYPES
+    assert frozenset({"truss", "rigid_body", "beam"}) == GRADEABLE_TYPES
     assert is_gradeable("truss") is True
     assert is_gradeable("rigid_body") is True
-    assert is_gradeable("beam") is False
+    assert is_gradeable("beam") is True
+    assert is_gradeable("stub_ungradeable") is False
     assert is_gradeable("banana") is False
 
 
@@ -108,7 +138,7 @@ async def test_ungradeable_problem_is_viewable_but_unanswerable(client: AsyncCli
     resp = await client.get(f"/api/v1/assignments/{SLUG}/problems/2")
     assert resp.status_code == 200
     body = resp.json()
-    assert body["problemType"] == "beam"
+    assert body["problemType"] == "stub_ungradeable"
     assert body["locked"] is True
     assert body["lockReason"] == "unavailable"
     assert body["answerSchema"]["groups"] == []
@@ -121,7 +151,7 @@ async def test_ungradeable_problem_rejects_writes(client: AsyncClient) -> None:
         f"/api/v1/assignments/{SLUG}/problems/2/check", json={"answers": {"S1": 1.0}}
     )
     assert check.status_code == 501
-    assert "beam" in check.json()["detail"]
+    assert "stub_ungradeable" in check.json()["detail"]
 
     save = await client.put(
         f"/api/v1/assignments/{SLUG}/problems/2/answers", json={"answers": {"S1": 1.0}}

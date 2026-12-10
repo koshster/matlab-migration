@@ -49,7 +49,7 @@ router = APIRouter(prefix="/assignments", tags=["assignments"])
 
 
 class AnswersRequest(BaseModel):
-    answers: dict[str, float | None]
+    answers: dict[str, float | str | None]
 
 
 # ---------------------------------------------------------------------------
@@ -61,12 +61,9 @@ def _effective_seed(student_assignment: StudentAssignment, index: int) -> int:
     return student_assignment.seed + index
 
 
-# Problem types with a real server-side solver. `beam` is registered so the
-# assignment builder can list it, but its solve() is still a stub returning no
-# solution -- that would make every answer grade as wrong forever, and an empty
-# geometry would grade as vacuously correct. Anything not in this set is
+# Problem types with a real server-side solver. Anything not in this set is
 # displayable but explicitly not gradeable.
-GRADEABLE_TYPES: frozenset[str] = frozenset({"truss", "rigid_body"})
+GRADEABLE_TYPES: frozenset[str] = frozenset({"truss", "rigid_body", "beam"})
 
 
 def is_gradeable(problem_type: str) -> bool:
@@ -128,27 +125,22 @@ def _solution_answers(
     params: dict[str, Any],
     members: list[dict[str, Any]],
     decimals_by_key: dict[str, int | None] | None = None,
-) -> dict[str, float]:
-    """Reference answers keyed exactly like the student's own fields.
-
-    Renaming into S1/S2/... is a second wall behind the reveal gate: no solver
-    internals (`member_solutions`, `signed_force`, `magnitude`, `reactions`)
-    can reach the wire even through a bug upstream.
-
-    Values are rounded to the precision the student was asked for. A zero-force
-    member otherwise reveals as 3.79e-18, which reads as noise rather than as
-    the zero it is. `+ 0.0` normalizes -0.0 to 0.0.
-    """
+) -> dict[str, float | str]:
+    """Reference answers keyed exactly like the student's own fields."""
     truth = generator.solve(seed=seed, params=params)
     keys = _member_key_order(truth["member_solutions"])
-    out: dict[str, float] = {}
+    is_zero_force = int(params.get("question_mode", 1)) == 2
+    out: dict[str, float | str] = {}
     for i, m in enumerate(members):
         if i >= len(keys):
             continue
         key = member_field_key(m["id"])
-        places = (decimals_by_key or {}).get(key)
         value = float(truth["member_solutions"][keys[i]]["signed_force"])
-        out[key] = round(value, places if places is not None else 2) + 0.0
+        if is_zero_force:
+            out[key] = "Zero" if abs(value) < 1e-4 else "Non-Zero"
+        else:
+            places = (decimals_by_key or {}).get(key)
+            out[key] = round(value, places if places is not None else 2) + 0.0
     return out
 
 
@@ -158,7 +150,7 @@ def _generic_solution_answers(
     params: dict[str, Any],
     field_keys: list[str],
     decimals_by_key: dict[str, int | None] | None = None,
-) -> dict[str, float]:
+) -> dict[str, float | str]:
     """Reveal answers for a non-truss domain, keyed like the student's fields.
 
     Same second wall as `_solution_answers`: `solve()` returns a whole
@@ -169,8 +161,11 @@ def _generic_solution_answers(
     """
     truth = generator.solve(seed=seed, params=params)
     reactions = truth.get("reactions") or {}
-    out: dict[str, float] = {}
+    out: dict[str, float | str] = {}
     for key in field_keys:
+        if key in truth and isinstance(truth[key], str):
+            out[key] = truth[key]
+            continue
         # Generators accept the bare key as an alias for the prefixed one when
         # grading, so honour the same aliasing when revealing.
         raw = reactions.get(key, reactions.get(key.removeprefix("reaction_")))
@@ -218,12 +213,13 @@ def _member_key_order(member_solutions: dict[str, Any]) -> list[str]:
 
 
 def _check_answers(
-    submitted: dict[str, float | None],
+    submitted: dict[str, float | str | None],
     member_solutions: dict[str, Any],
     members: list[dict[str, Any]],
     tolerance: float,
+    zero_force_mode: bool = False,
 ) -> dict[str, bool]:
-    """Map S1/S2/... to member_solutions keys and compare signed forces."""
+    """Map S1/S2/... to member_solutions keys and compare forces or zero-force state."""
     keys = _member_key_order(member_solutions)
     per_field: dict[str, bool] = {}
     for i, m in enumerate(members):
@@ -231,9 +227,15 @@ def _check_answers(
         if i >= len(keys):
             per_field[sid] = False
             continue
-        true_signed = member_solutions[keys[i]]["signed_force"]
+        true_signed = float(member_solutions[keys[i]]["signed_force"])
         submitted_val = submitted.get(sid)
-        if submitted_val is None:
+        if zero_force_mode:
+            expected_label = "Zero" if abs(true_signed) < 1e-4 else "Non-Zero"
+            per_field[sid] = (
+                isinstance(submitted_val, str)
+                and submitted_val.strip().lower() == expected_label.lower()
+            )
+        elif not isinstance(submitted_val, (int, float)):
             per_field[sid] = False
         else:
             delta = abs(float(submitted_val) - true_signed)
@@ -483,7 +485,7 @@ async def get_problem(
             "correctAnswers": None,
         }
 
-    geometry, answer_schema = build_display_payload(ap.problem_type, display)
+    geometry, answer_schema = build_display_payload(ap.problem_type, display, params)
     field_keys = [f["key"] for g in answer_schema["groups"] for f in g["fields"]]
 
     access = problem_access(state, subs)
@@ -492,7 +494,7 @@ async def get_problem(
     # The single choke point for solution data on a student route. Building it
     # is gated on the assignment being closed AND the instructor opting in;
     # every other path never calls solve() at all.
-    correct_answers: dict[str, float] | None = None
+    correct_answers: dict[str, Any] | None = None
     if state.reveal_solutions:
         decimals_by_key = {
             f["key"]: f.get("decimals") for g in answer_schema["groups"] for f in g["fields"]
@@ -576,7 +578,13 @@ async def check_answers(
         ground_truth = generator.solve(seed=seed, params=params)
         member_solutions = ground_truth["member_solutions"]
 
-        per_field = _check_answers(body.answers, member_solutions, members, assignment.tolerance)
+        per_field = _check_answers(
+            body.answers,
+            member_solutions,
+            members,
+            assignment.tolerance,
+            zero_force_mode=int(params.get("question_mode", 1)) == 2,
+        )
         # `len(per_field) > 0` matters: with no fields, all({}) is vacuously True
         # and the problem would grade as fully correct without an answer.
         all_correct = (

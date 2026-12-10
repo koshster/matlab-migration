@@ -1,16 +1,121 @@
+import { useState } from 'react'
 import { useProblemTypes } from '../api/hooks'
 import type { AdminProblemSlot, ParamFieldSpec, ProblemTypeInfo } from '../api/hooks'
 
-/**
- * Difficulty ramps, expressed against whichever param the problem type nominates
- * as its first knob. Named after how an instructor thinks about a problem set
- * rather than after any particular problem type.
- */
-const RAMPS: { label: string; values: number[] }[] = [
-  { label: 'Standard (8)', values: [3, 3, 4, 4, 5, 5, 6, 6] },
-  { label: 'Gentle (6)', values: [3, 3, 3, 4, 4, 4] },
-  { label: 'Steep (8)', values: [4, 4, 5, 5, 6, 6, 7, 8] },
-]
+interface PresetDef {
+  label: string
+  description?: string
+  slots: Array<Record<string, number>>
+}
+
+const PRESETS_BY_TYPE: Record<string, PresetDef[]> = {
+  truss: [
+    {
+      label: 'Standard (8)',
+      description: '3 to 6 nodes, 2 per level',
+      slots: [3, 3, 4, 4, 5, 5, 6, 6].map((n) => ({ num_nodes: n })),
+    },
+    {
+      label: 'Gentle (6)',
+      description: '3 to 4 nodes',
+      slots: [3, 3, 3, 4, 4, 4].map((n) => ({ num_nodes: n })),
+    },
+    {
+      label: 'Steep (8)',
+      description: '4 to 8 nodes',
+      slots: [4, 4, 5, 5, 6, 6, 7, 8].map((n) => ({ num_nodes: n })),
+    },
+    {
+      label: 'Zero-Force Intro (5)',
+      description: 'Identify zero-force members (4–6 nodes)',
+      slots: [4, 4, 5, 5, 6].map((n) => ({
+        num_nodes: n,
+        question_mode: 2,
+        load_count: 1,
+      })),
+    },
+    {
+      label: 'Mixed Forces & Zero-Force (6)',
+      description: '3 zero-force warmups + 3 full force problems',
+      slots: [
+        { num_nodes: 4, question_mode: 2, load_count: 1 },
+        { num_nodes: 5, question_mode: 2, load_count: 1 },
+        { num_nodes: 6, question_mode: 2, load_count: 1 },
+        { num_nodes: 4, question_mode: 1, load_count: 2 },
+        { num_nodes: 5, question_mode: 1, load_count: 2 },
+        { num_nodes: 6, question_mode: 1, load_count: 2 },
+      ],
+    },
+  ],
+  rigid_body: [
+    {
+      label: 'Intro Pin+Roller (4)',
+      slots: [
+        { support_case: 2, num_loads: 1, num_moments: 0, max_force: 3 },
+        { support_case: 2, num_loads: 2, num_moments: 0, max_force: 3 },
+        { support_case: 2, num_loads: 2, num_moments: 1, max_force: 4 },
+        { support_case: 3, num_loads: 2, num_moments: 1, max_force: 4 },
+      ],
+    },
+    {
+      label: 'Balanced All Supports (6)',
+      slots: [
+        { support_case: 2, num_loads: 1, num_moments: 0, max_force: 3 },
+        { support_case: 1, num_loads: 2, num_moments: 0, max_force: 3 },
+        { support_case: 3, num_loads: 2, num_moments: 1, max_force: 4 },
+        { support_case: 2, num_loads: 2, num_moments: 1, max_force: 4 },
+        { support_case: 1, num_loads: 3, num_moments: 1, max_force: 5 },
+        { support_case: 3, num_loads: 3, num_moments: 2, max_force: 5 },
+      ],
+    },
+  ],
+  beam: [
+    {
+      label: 'Reactions Only (6)',
+      slots: [
+        { question_mode: 1, support_case: 2, num_forces: 1, num_moments: 0, num_dist_forces: 0 },
+        { question_mode: 1, support_case: 2, num_forces: 1, num_moments: 0, num_dist_forces: 1 },
+        { question_mode: 1, support_case: 1, num_forces: 1, num_moments: 1, num_dist_forces: 0 },
+        { question_mode: 1, support_case: 2, num_forces: 1, num_moments: 1, num_dist_forces: 1 },
+        { question_mode: 1, support_case: 1, num_forces: 2, num_moments: 1, num_dist_forces: 1 },
+        { question_mode: 1, support_case: 0, num_forces: 2, num_moments: 1, num_dist_forces: 2 },
+      ],
+    },
+    {
+      label: 'V & M Diagrams (6)',
+      slots: [
+        { question_mode: 2, support_case: 2, num_forces: 1, num_moments: 0, num_dist_forces: 0, num_choices: 4 },
+        { question_mode: 2, support_case: 2, num_forces: 0, num_moments: 0, num_dist_forces: 1, num_choices: 4 },
+        { question_mode: 2, support_case: 1, num_forces: 1, num_moments: 1, num_dist_forces: 0, num_choices: 4 },
+        { question_mode: 2, support_case: 2, num_forces: 1, num_moments: 1, num_dist_forces: 1, num_choices: 4 },
+        { question_mode: 2, support_case: 1, num_forces: 2, num_moments: 1, num_dist_forces: 1, num_choices: 5 },
+        { question_mode: 2, support_case: 0, num_forces: 2, num_moments: 1, num_dist_forces: 2, num_choices: 6 },
+      ],
+    },
+    {
+      label: 'Two-Part Full Set (6)',
+      slots: [
+        { question_mode: 3, support_case: 2, num_forces: 1, num_moments: 0, num_dist_forces: 0, num_choices: 4 },
+        { question_mode: 3, support_case: 2, num_forces: 1, num_moments: 0, num_dist_forces: 1, num_choices: 4 },
+        { question_mode: 3, support_case: 1, num_forces: 1, num_moments: 1, num_dist_forces: 0, num_choices: 4 },
+        { question_mode: 3, support_case: 2, num_forces: 1, num_moments: 1, num_dist_forces: 1, num_choices: 4 },
+        { question_mode: 3, support_case: 1, num_forces: 2, num_moments: 1, num_dist_forces: 1, num_choices: 5 },
+        { question_mode: 3, support_case: 0, num_forces: 2, num_moments: 1, num_dist_forces: 2, num_choices: 6 },
+      ],
+    },
+    {
+      label: 'Mixed Progression (6)',
+      slots: [
+        { question_mode: 1, support_case: 2, num_forces: 1, num_moments: 0, num_dist_forces: 1 },
+        { question_mode: 1, support_case: 1, num_forces: 1, num_moments: 1, num_dist_forces: 1 },
+        { question_mode: 2, support_case: 2, num_forces: 1, num_moments: 0, num_dist_forces: 1, num_choices: 4 },
+        { question_mode: 2, support_case: 1, num_forces: 1, num_moments: 1, num_dist_forces: 1, num_choices: 4 },
+        { question_mode: 3, support_case: 2, num_forces: 2, num_moments: 1, num_dist_forces: 1, num_choices: 4 },
+        { question_mode: 3, support_case: 0, num_forces: 2, num_moments: 1, num_dist_forces: 2, num_choices: 5 },
+      ],
+    },
+  ],
+}
 
 function defaultParams(info: ProblemTypeInfo): Record<string, number> {
   return Object.fromEntries(info.paramsSchema.map((f) => [f.name, f.default]))
@@ -26,6 +131,7 @@ export default function ProblemSlotEditor({
   onPreview?: (orderIndex: number) => void
 }) {
   const { data: problemTypes, isLoading } = useProblemTypes()
+  const [presetType, setPresetType] = useState<string>('')
 
   if (isLoading || !problemTypes || problemTypes.length === 0) {
     return <p className="text-sm text-gray-500">Loading problem types…</p>
@@ -36,12 +142,18 @@ export default function ProblemSlotEditor({
   const infoFor = (type: string) =>
     types.find((t) => t.problemType === type) ?? types[0]
 
+  const activePresetType =
+    presetType && types.some((t) => t.problemType === presetType)
+      ? presetType
+      : (problems[0]?.problemType ?? types[0].problemType)
+  const activePresets = PRESETS_BY_TYPE[activePresetType] ?? []
+
   // Renumber so orderIndex always matches position after any edit.
   const renumber = (slots: AdminProblemSlot[]) =>
     slots.map((s, i) => ({ ...s, orderIndex: i + 1 }))
 
   function addSlot() {
-    const info = types[0]
+    const info = infoFor(activePresetType)
     // Explicit length check rather than bare indexing: noUncheckedIndexedAccess
     // is off, so `problems[n]` is typed non-nullable even when the array is
     // empty — which it is for a brand-new assignment.
@@ -52,7 +164,7 @@ export default function ProblemSlotEditor({
         ...problems,
         {
           orderIndex: problems.length + 1,
-          problemType: info.problemType,
+          problemType: previous?.problemType ?? info.problemType,
           // Copy the previous slot's settings — consecutive problems are
           // usually variations on each other.
           params: previous ? { ...previous.params } : defaultParams(info),
@@ -62,16 +174,14 @@ export default function ProblemSlotEditor({
     )
   }
 
-  function applyRamp(values: number[]) {
-    const info = types[0]
-    const rampKey = info.paramsSchema[0]?.name
-    if (!rampKey) return
+  function applyPreset(preset: PresetDef) {
+    const info = infoFor(activePresetType)
     onChange(
       renumber(
-        values.map((value, i) => ({
+        preset.slots.map((overrides, i) => ({
           orderIndex: i + 1,
           problemType: info.problemType,
-          params: { ...defaultParams(info), [rampKey]: value },
+          params: { ...defaultParams(info), ...overrides },
           points: i < problems.length ? problems[i].points : 1,
         })),
       ),
@@ -91,25 +201,38 @@ export default function ProblemSlotEditor({
     onChange(renumber(next))
   }
 
-  const rampKey = types[0].paramsSchema[0]?.name
-
   return (
     <div>
       <div className="mb-3 flex flex-wrap items-center gap-2">
-        <span className="text-xs font-medium text-gray-500">Presets:</span>
-        {RAMPS.map((ramp) => (
+        <span className="text-xs font-medium text-gray-500">Presets for</span>
+        {types.length > 1 && (
+          <select
+            aria-label="Preset problem type"
+            value={activePresetType}
+            onChange={(e) => { setPresetType(e.target.value) }}
+            className="rounded-md border border-gray-300 bg-white px-2 py-1 text-xs font-medium text-gray-700"
+          >
+            {types.map((t) => (
+              <option key={t.problemType} value={t.problemType}>
+                {t.displayName}
+              </option>
+            ))}
+          </select>
+        )}
+        {activePresets.map((preset) => (
           <button
-            key={ramp.label}
+            key={preset.label}
             type="button"
-            onClick={() => { applyRamp(ramp.values) }}
+            title={preset.description}
+            onClick={() => { applyPreset(preset) }}
             className="rounded-md border border-gray-300 px-2.5 py-1 text-xs font-medium text-gray-700 hover:border-blue-400 hover:text-blue-700"
           >
-            {ramp.label}
+            {preset.label}
           </button>
         ))}
-        {rampKey && (
+        {activePresetType === 'truss' && (
           <span className="text-xs text-gray-400">
-            (sets “{types[0].paramsSchema[0].label}” per problem)
+            (node-count ramp: Standard 3–6, Gentle 3–4, Steep 4–8)
           </span>
         )}
       </div>
