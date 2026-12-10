@@ -70,7 +70,7 @@ def test_legacy_token_without_typ_is_rejected() -> None:
     be student tokens; the only cost is re-login."""
     from datetime import UTC, datetime, timedelta
 
-    from jose import jwt
+    import jwt
 
     from app.core.config import settings
 
@@ -87,7 +87,7 @@ def test_legacy_token_without_typ_is_rejected() -> None:
 def test_expired_token_is_401() -> None:
     from datetime import UTC, datetime, timedelta
 
-    from jose import jwt
+    import jwt
 
     from app.core.config import settings
 

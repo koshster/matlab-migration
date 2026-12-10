@@ -132,7 +132,7 @@ export default function GradesTab({ courseId }: { courseId: string }) {
             const url = URL.createObjectURL(blob)
             const a = Object.assign(document.createElement('a'), {
               href: url,
-              download: `${gradebook.slug ?? gradebook.title}-grades.csv`,
+              download: `${gradebook.slug}-grades.csv`,
             })
             a.click()
             URL.revokeObjectURL(url)

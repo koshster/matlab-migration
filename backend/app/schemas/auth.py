@@ -67,6 +67,10 @@ class InstructorRegisterRequest(_EmailBody):
         min_length=_MIN_PASSWORD_LENGTH,
         description="Account password (min 8 chars)",
     )
+    inviteCode: str | None = Field(
+        default=None,
+        description="Registration invite code when required by server policy",
+    )
 
 
 class InstructorLoginRequest(_EmailBody):

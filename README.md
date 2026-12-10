@@ -13,7 +13,7 @@ A web replacement for a MATLAB truss-homework app. Students solve randomly-gener
 ## Prerequisites
 
 - [Docker Desktop](https://www.docker.com/products/docker-desktop/)
-- [pnpm](https://pnpm.io/installation) (`npm install -g pnpm`)
+- [Node.js / npm](https://nodejs.org/) (for local frontend commands, e.g. `npm --prefix frontend run test:run`) or [pnpm](https://pnpm.io/installation) (used by `Makefile` and Docker builds)
 
 ## Getting started
 
@@ -56,13 +56,15 @@ make clean    # tear down containers and volumes
 
 Docker Compose supplies sane defaults for local development — no `.env` file required. For production, set:
 
-| Variable            | Default                          | Notes                     |
-| ------------------- | -------------------------------- | ------------------------- |
-| `POSTGRES_DB`       | `statics`                        |                           |
-| `POSTGRES_USER`     | `statics`                        |                           |
-| `POSTGRES_PASSWORD` | `secret`                         | Change in production      |
-| `SECRET_KEY`        | `dev-secret-change-in-production`| Change in production      |
-| `ENVIRONMENT`       | `development`                    |                           |
+| Variable                 | Default                           | Notes                                                                    |
+| ------------------------ | --------------------------------- | ------------------------------------------------------------------------ |
+| `POSTGRES_DB`            | `statics`                         |                                                                          |
+| `POSTGRES_USER`          | `statics`                         |                                                                          |
+| `POSTGRES_PASSWORD`      | `secret`                          | Change in production                                                     |
+| `SECRET_KEY`             | `dev-secret-change-in-production` | **Required in production** (32+ bytes; app refuses default outside dev)  |
+| `INSTRUCTOR_INVITE_CODE` | `None`                            | Required for instructor registration outside dev (or whenever set)       |
+| `CORS_ORIGINS`           | `None`                            | JSON list of allowed frontend origins in production                      |
+| `ENVIRONMENT`            | `development`                     |                                                                          |
 
 ## Hosting
 
@@ -92,8 +94,8 @@ docker build \
 
 ### Checklist before going live
 
-1. **Secrets** — set `SECRET_KEY` (long random string) and `POSTGRES_PASSWORD` via your platform's secret manager; never commit them.
+1. **Secrets** — set `SECRET_KEY` (32+ byte random string; the backend refuses to start in production with the dev default), `INSTRUCTOR_INVITE_CODE`, and `POSTGRES_PASSWORD` via your platform's secret manager; never commit them.
 2. **Migrations** — run `alembic upgrade head` once against the production database before starting the backend.
-3. **CORS** — add your frontend domain to the backend's allowed origins (configured in `backend/app/core/config.py`).
+3. **CORS** — set `CORS_ORIGINS` (JSON array, e.g. `["https://yourdomain.com"]`) to allow your frontend domain.
 4. **HTTPS** — terminate TLS in front of the backend (reverse proxy or platform-managed certificate).
 5. **FERPA** — student PID and name data must stay within your institution's approved infrastructure; verify your chosen provider qualifies.

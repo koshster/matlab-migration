@@ -19,6 +19,7 @@ from app.db.models import (
     AssignmentProblem,
     Course,
     Instructor,
+    RosterEntry,
     Student,
 )
 from app.db.session import Base, get_db
@@ -51,6 +52,7 @@ async def db_session() -> AsyncIterator[AsyncSession]:
             title="Truss HW Flow",
             tolerance=0.01,
             max_attempts=2,
+            is_published=True,
         )
         session.add(assignment)
         await session.flush()
@@ -67,6 +69,16 @@ async def db_session() -> AsyncIterator[AsyncSession]:
 
         student = Student(id=STUDENT_ID, pid="A11223344", first_name="Grace", last_name="Hopper")
         session.add(student)
+        session.add(
+            RosterEntry(
+                course_id=course.id,
+                student_id=STUDENT_ID,
+                pid="A11223344",
+                first_name="Grace",
+                last_name="Hopper",
+                status="active",
+            )
+        )
         await session.commit()
         yield session
 

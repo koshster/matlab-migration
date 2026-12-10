@@ -26,6 +26,7 @@ from app.db.models import (
     AssignmentProblem,
     Course,
     Instructor,
+    RosterEntry,
     Student,
     StudentAssignment,
 )
@@ -61,6 +62,7 @@ async def _seed(session: AsyncSession, **assignment_kw: object) -> None:
         slug=SLUG,
         title="Lifecycle",
         tolerance=0.01,
+        is_published=True,
         **assignment_kw,
     )
     session.add(assignment)
@@ -76,6 +78,16 @@ async def _seed(session: AsyncSession, **assignment_kw: object) -> None:
             )
         )
     session.add(Student(id=STUDENT_ID, pid="A55554444", first_name="Kay", last_name="Chen"))
+    session.add(
+        RosterEntry(
+            course_id=course.id,
+            student_id=STUDENT_ID,
+            pid="A55554444",
+            first_name="Kay",
+            last_name="Chen",
+            status="active",
+        )
+    )
     await session.commit()
 
 

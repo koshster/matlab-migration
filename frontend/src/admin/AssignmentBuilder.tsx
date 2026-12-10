@@ -325,7 +325,7 @@ export default function AssignmentBuilder() {
 
       <div className="mt-8 flex justify-between">
         <button
-          onClick={() => { navigate(`/admin/courses/${draft.courseId}`) }}
+          onClick={() => { void navigate(`/admin/courses/${draft.courseId}`) }}
           className="text-sm text-gray-500 hover:underline"
         >
           ← Back to course

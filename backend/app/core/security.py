@@ -1,9 +1,10 @@
 import uuid
 from datetime import UTC, datetime, timedelta
-from typing import Any, Literal, cast
+from typing import Any, Literal
 
+import jwt
 from fastapi import Cookie, HTTPException, Response, status
-from jose import JWTError, jwt
+from jwt import PyJWTError
 from passlib.context import CryptContext
 
 from app.core.config import settings
@@ -44,7 +45,7 @@ def create_token(subject_id: uuid.UUID, token_type: TokenType) -> str:
         "typ": token_type,
         "exp": datetime.now(UTC) + timedelta(minutes=settings.jwt_expire_minutes),
     }
-    return cast(str, jwt.encode(payload, settings.secret_key, algorithm=settings.jwt_algorithm))
+    return jwt.encode(payload, settings.secret_key, algorithm=settings.jwt_algorithm)
 
 
 def create_student_token(student_id: uuid.UUID) -> str:
@@ -57,11 +58,10 @@ def create_instructor_token(instructor_id: uuid.UUID) -> str:
 
 def _decode(token: str, expected_type: TokenType) -> uuid.UUID:
     try:
-        payload = cast(
-            dict[str, Any],
-            jwt.decode(token, settings.secret_key, algorithms=[settings.jwt_algorithm]),
+        payload: dict[str, Any] = jwt.decode(
+            token, settings.secret_key, algorithms=[settings.jwt_algorithm]
         )
-    except JWTError as exc:
+    except PyJWTError as exc:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid session"
         ) from exc

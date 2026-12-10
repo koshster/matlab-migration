@@ -83,7 +83,7 @@ function AssignmentRow({ assignment }: { assignment: AdminAssignmentSummary }) {
   return (
     <li>
       <button
-        onClick={() => { navigate(`/admin/assignments/${assignment.id}`) }}
+        onClick={() => { void navigate(`/admin/assignments/${assignment.id}`) }}
         className="flex w-full items-center justify-between rounded-lg border border-gray-200 bg-white p-4 text-left transition-colors hover:border-blue-400"
       >
         <div>
@@ -142,7 +142,7 @@ function CreateAssignmentForm({
       {
         onSuccess: (created) => {
           // Straight into the builder — a new assignment has no problems yet.
-          navigate(`/admin/assignments/${created.id}`)
+          void navigate(`/admin/assignments/${created.id}`)
         },
       },
     )

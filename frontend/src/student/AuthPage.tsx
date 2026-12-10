@@ -41,7 +41,7 @@ export default function StudentAuthPage() {
     loginMutation.mutate(loginFields, {
       onSuccess: (data) => {
         setSession({ studentId: data.student.id, firstName: data.student.firstName, lastName: data.student.lastName })
-        navigate('/student/dashboard')
+        void navigate('/student/dashboard')
       },
     })
   }

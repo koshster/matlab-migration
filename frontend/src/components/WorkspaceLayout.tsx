@@ -77,7 +77,7 @@ export default function WorkspaceLayout() {
 
   function handleBack() {
     if (!confirmLeave()) return
-    navigate('/student/dashboard')
+    void navigate('/student/dashboard')
   }
 
   function handleCheck() {
@@ -107,7 +107,7 @@ export default function WorkspaceLayout() {
   function handleSubmit() {
     if (!window.confirm('Submit your assignment? You cannot make changes after submitting.')) return
     submitMutation.mutate(undefined, {
-      onSuccess: () => { navigate(`/assignment/${slug}/submitted`) },
+      onSuccess: () => { void navigate(`/assignment/${slug}/submitted`) },
     })
   }
 
