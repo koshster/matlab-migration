@@ -51,9 +51,7 @@ async def client() -> AsyncIterator[AsyncClient]:
             session.add(course)
             await session.flush()
 
-            assignment = Assignment(
-                course_id=course.id, slug=slug, title=title, is_published=True
-            )
+            assignment = Assignment(course_id=course.id, slug=slug, title=title, is_published=True)
             session.add(assignment)
             await session.flush()
 
