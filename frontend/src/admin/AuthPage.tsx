@@ -217,28 +217,44 @@ interface FieldProps {
 }
 
 function Field({ id, name, label, type, value, onChange, disabled, placeholder, error }: FieldProps) {
+  const [showPassword, setShowPassword] = useState(false)
+  const isPassword = type === 'password'
+  const effectiveType = isPassword && showPassword ? 'text' : type
+
   return (
     <div>
       <label className="mb-1 block text-sm font-medium text-gray-700" htmlFor={id}>
         {label}
       </label>
-      <input
-        id={id}
-        name={name}
-        type={type}
-        value={value}
-        onChange={onChange}
-        disabled={disabled}
-        placeholder={placeholder}
-        autoComplete={type === 'password' ? 'current-password' : type === 'email' ? 'email' : 'name'}
-        className={[
-          'w-full rounded-lg border px-3 py-2 text-sm focus:outline-none focus:ring-1 disabled:opacity-50',
-          error
-            ? 'border-red-400 focus:border-red-500 focus:ring-red-500'
-            : 'border-gray-300 focus:border-blue-500 focus:ring-blue-500',
-        ].join(' ')}
-        required
-      />
+      <div className="relative">
+        <input
+          id={id}
+          name={name}
+          type={effectiveType}
+          value={value}
+          onChange={onChange}
+          disabled={disabled}
+          placeholder={placeholder}
+          autoComplete={isPassword ? 'current-password' : type === 'email' ? 'email' : 'name'}
+          className={[
+            'w-full rounded-lg border px-3 py-2 text-sm focus:outline-none focus:ring-1 disabled:opacity-50',
+            isPassword ? 'pr-14' : '',
+            error
+              ? 'border-red-400 focus:border-red-500 focus:ring-red-500'
+              : 'border-gray-300 focus:border-blue-500 focus:ring-blue-500',
+          ].join(' ')}
+          required
+        />
+        {isPassword && (
+          <button
+            type="button"
+            onClick={() => { setShowPassword((v) => !v) }}
+            className="absolute right-2.5 top-1/2 -translate-y-1/2 text-xs font-medium text-gray-500 hover:text-gray-800"
+          >
+            {showPassword ? 'Hide' : 'Show'}
+          </button>
+        )}
+      </div>
       {error && <p className="mt-1 text-xs text-red-600">{error}</p>}
     </div>
   )

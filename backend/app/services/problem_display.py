@@ -111,7 +111,25 @@ def build_answer_schema_truss(members: list[dict[str, Any]]) -> dict[str, Any]:
     return {"groups": [{"id": "member-forces", "label": "Member Forces", "fields": fields}]}
 
 
-def build_display_payload(problem_type: str, display: Any) -> tuple[dict[str, Any], dict[str, Any]]:
+def build_answer_schema_truss_zero_force(members: list[dict[str, Any]]) -> dict[str, Any]:
+    """Answer schema for truss zero-force member identification (Zero / Non-Zero)."""
+    fields = [
+        {
+            "key": member_field_key(m["id"]),
+            "label": m["label"],
+            "unit": "",
+            "type": "enum",
+            "decimals": None,
+            "options": ["Zero", "Non-Zero"],
+        }
+        for m in members
+    ]
+    return {"groups": [{"id": "zero-force", "label": "Zero-Force Members", "fields": fields}]}
+
+
+def build_display_payload(
+    problem_type: str, display: Any, params: dict[str, Any] | None = None
+) -> tuple[dict[str, Any], dict[str, Any]]:
     """Return (geometry, answer_schema) ready to place in a ProblemPayload.
 
     ``truss`` keeps its bespoke path because its answer schema is derived from
@@ -123,27 +141,44 @@ def build_display_payload(problem_type: str, display: Any) -> tuple[dict[str, An
     """
     if problem_type == "truss":
         geometry = build_truss_geometry(display.visual_schema)
+        if int((params or {}).get("question_mode", 1)) == 2:
+            return geometry, build_answer_schema_truss_zero_force(geometry["members"])
         return geometry, build_answer_schema_truss(geometry["members"])
 
     geometry = {
         "schemaVersion": 1,
         "elements": [el.model_dump() for el in display.visual_schema],
     }
+    fields: list[dict[str, Any]] = []
+    for f in display.answer_schema:
+        if f.value_type == "enum":
+            fields.append(
+                {
+                    "key": f.field_id,
+                    "label": f.label,
+                    "unit": f.unit,
+                    "type": "enum",
+                    "decimals": None,
+                    "options": list(f.options or []),
+                }
+            )
+        else:
+            fields.append(
+                {
+                    "key": f.field_id,
+                    "label": f.label,
+                    "unit": f.unit,
+                    "type": "number",
+                    "decimals": 2,
+                }
+            )
+
     answer_schema = {
         "groups": [
             {
                 "id": "answers",
                 "label": "Answers",
-                "fields": [
-                    {
-                        "key": f.field_id,
-                        "label": f.label,
-                        "unit": f.unit,
-                        "type": "number",
-                        "decimals": 2,
-                    }
-                    for f in display.answer_schema
-                ],
+                "fields": fields,
             }
         ]
     }

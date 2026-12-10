@@ -43,7 +43,8 @@ def generate_supports(
         p1 = node_coords[pin_idx]
         p2 = node_coords[roller_idx]
 
-        # Determine outward rotation
+        # Determine outward rotation for both supports
+        pin_rot = get_outward_rotation(p1, centroid)
         roller_rot = get_outward_rotation(p2, centroid)
 
         # Validate static determinacy (genEliminate check):
@@ -53,7 +54,7 @@ def generate_supports(
         is_horiz_valid = roller_rot in (90, 270) and not np.isclose(p1[1], p2[1], atol=1e-3)
 
         if is_vert_valid or is_horiz_valid:
-            pin_supports = [{"r": p1.tolist(), "node_index": pin_idx}]
+            pin_supports = [{"r": p1.tolist(), "node_index": pin_idx, "rotation": pin_rot}]
             roller_supports = [{"r": p2.tolist(), "node_index": roller_idx, "rotation": roller_rot}]
             return pin_supports, roller_supports
 
@@ -74,9 +75,10 @@ def generate_supports(
 
     p1 = node_coords[sup_1]
     p2 = node_coords[sup_2]
+    pin_rot = get_outward_rotation(p1, centroid)
     roller_rot = 0 if not np.isclose(p1[0], p2[0], atol=1e-3) else 90
 
     return (
-        [{"r": p1.tolist(), "node_index": int(sup_1)}],
+        [{"r": p1.tolist(), "node_index": int(sup_1), "rotation": pin_rot}],
         [{"r": p2.tolist(), "node_index": int(sup_2), "rotation": roller_rot}],
     )

@@ -59,23 +59,29 @@ def test_rigid_body_generator_contract() -> None:
 def test_beam_generator_contract() -> None:
     gen = BeamGenerator()
     assert gen.problem_type == "beam"
-    assert gen.display_name == "Beam Reactions & Loadings"
-    assert len(gen.params_schema) == 2
+    assert gen.display_name == "Beam Reactions & V/M Diagrams"
+    assert len(gen.params_schema) == 7
 
     # Generate
-    display = gen.generate(seed=100, params={"span_length": 8, "load_type": 2})
+    display = gen.generate(seed=100, params={"question_mode": 1, "support_case": 2})
     assert display.problem_type == "beam"
     assert display.seed == 100
     assert len(display.visual_schema) > 0
-    assert len(display.answer_schema) == 2
+    assert len(display.answer_schema) == 3
 
     # Solve
-    solution = gen.solve(seed=100)
+    solution = gen.solve(seed=100, params={"question_mode": 1, "support_case": 2})
     assert "reactions" in solution
 
     # Check
-    submission = AnswerSubmission(answers={"reaction_Ay": 0.0})
-    result = gen.check(seed=100, submission=submission, tolerance=0.01)
+    answers = {f"reaction_{k}": v for k, v in solution["reactions"].items()}
+    submission = AnswerSubmission(answers=answers)
+    result = gen.check(
+        seed=100,
+        submission=submission,
+        tolerance=0.01,
+        params={"question_mode": 1, "support_case": 2},
+    )
     assert result.is_passed is True
     assert result.score == 1.0
 

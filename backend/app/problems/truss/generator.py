@@ -8,6 +8,7 @@ from app.problems.base import (
     FieldResult,
     GradingResult,
     ParamFieldSpec,
+    ParamOption,
     ProblemDisplayData,
     VisualElementSchema,
 )
@@ -84,6 +85,20 @@ class TrussGenerator:
                 maximum=8,
                 step=1,
                 help_text="Members scale as 2n−3, so joints drive the problem's size.",
+            ),
+            ParamFieldSpec(
+                name="question_mode",
+                label="Question Mode",
+                value_type="integer",
+                default=1,
+                minimum=1,
+                maximum=2,
+                step=1,
+                help_text="Member forces (numeric) or zero-force member identification.",
+                options=[
+                    ParamOption(value=1, label="Member Forces"),
+                    ParamOption(value=2, label="Zero-Force Members"),
+                ],
             ),
             ParamFieldSpec(
                 name="max_force",
@@ -201,7 +216,11 @@ class TrussGenerator:
             visual_schema.append(
                 VisualElementSchema(
                     element_type="pin",
-                    properties={"node_index": pin["node_index"], "r": pin["r"]},
+                    properties={
+                        "node_index": pin["node_index"],
+                        "r": pin["r"],
+                        "rotation": pin.get("rotation", 0),
+                    },
                 )
             )
 
@@ -252,14 +271,25 @@ class TrussGenerator:
                 )
             )
 
+        is_zero_force_mode = int((params or {}).get("question_mode", 1)) == 2
+        if is_zero_force_mode:
+            title = "2D Planar Truss — Zero-Force Members"
+            instructions = (
+                "Identify which truss members carry zero internal force "
+                "(select Zero or Non-Zero for each member)."
+            )
+        else:
+            title = "2D Planar Truss Analysis"
+            instructions = (
+                "Determine the reaction forces at supports "
+                "and internal axial force in each truss member."
+            )
+
         return ProblemDisplayData(
             problem_type=self.problem_type,
             seed=seed,
-            title="2D Planar Truss Analysis",
-            instructions=(
-                "Determine the reaction forces at supports "
-                "and internal axial force in each truss member."
-            ),
+            title=title,
+            instructions=instructions,
             visual_schema=visual_schema,
             answer_schema=answer_schema,
         )

@@ -1044,7 +1044,7 @@ export interface components {
             geometry: unknown;
             answerSchema: components["schemas"]["AnswerSchema"];
             savedAnswers: {
-                [key: string]: number | null;
+                [key: string]: (number | string) | null;
             };
             attemptCount: number;
             maxAttempts: number | null;
@@ -1057,7 +1057,7 @@ export interface components {
             lockReason: "correct" | "submitted" | "past_due" | "unavailable" | null;
             /** @description Reference solution, keyed like `savedAnswers`. Populated ONLY when the assignment is closed AND the instructor enabled solution reveal; null in every other case. */
             correctAnswers: {
-                [key: string]: number;
+                [key: string]: number | string;
             } | null;
         };
         Prompt: {
@@ -1081,9 +1081,10 @@ export interface components {
             /** @example F */
             unit?: string | null;
             /** @enum {string} */
-            type: "number";
+            type: "number" | "enum";
             /** @example 2 */
             decimals: number | null;
+            options?: string[];
         };
         TrussGeometry: {
             /** @enum {integer} */
@@ -1148,7 +1149,7 @@ export interface components {
         };
         AnswersRequest: {
             answers: {
-                [key: string]: number | null;
+                [key: string]: (number | string) | null;
             };
         };
         SavedResponse: {

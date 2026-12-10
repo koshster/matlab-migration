@@ -3,6 +3,7 @@ import {
   useCourseAssignments,
   useGradebook,
   useAssignmentAnalytics,
+  useResetStudentAttempt,
 } from '../api/hooks'
 import StatusBadge from '../components/StatusBadge'
 import { buildCanvasCsv } from './gradebookExport'
@@ -57,6 +58,7 @@ export default function GradesTab({ courseId }: { courseId: string }) {
   const assignmentId = selectedId || (assignments?.[0]?.id ?? '')
   const { data: gradebook, isLoading: loadingBook } = useGradebook(assignmentId)
   const { data: analytics } = useAssignmentAnalytics(assignmentId)
+  const resetAttempt = useResetStudentAttempt(assignmentId)
 
   const counts = useMemo(() => {
     const base: Record<string, number> = {
@@ -265,6 +267,9 @@ export default function GradesTab({ courseId }: { courseId: string }) {
                     {p.index}
                   </th>
                 ))}
+                <th className="px-4 py-2 text-right text-xs font-semibold uppercase tracking-wide text-gray-500">
+                  Actions
+                </th>
               </tr>
             </thead>
             <tbody className="divide-y divide-gray-100">
@@ -299,12 +304,32 @@ export default function GradesTab({ courseId }: { courseId: string }) {
                       </span>
                     </td>
                   ))}
+                  <td className="px-4 py-2 text-right">
+                    {row.studentId && row.status !== 'not_started' && (
+                      <button
+                        type="button"
+                        disabled={resetAttempt.isPending}
+                        onClick={() => {
+                          if (
+                            window.confirm(
+                              `Reset and reassign this assignment for ${row.displayName}? Their current submission will be deleted and they will receive newly generated problems.`,
+                            )
+                          ) {
+                            resetAttempt.mutate(row.studentId)
+                          }
+                        }}
+                        className="rounded-md border border-gray-300 px-2.5 py-1 text-xs font-medium text-gray-700 hover:border-blue-400 hover:text-blue-700 disabled:opacity-40"
+                      >
+                        Reassign
+                      </button>
+                    )}
+                  </td>
                 </tr>
               ))}
               {rows.length === 0 && (
                 <tr>
                   <td
-                    colSpan={3 + (gradebook?.problems.length ?? 0)}
+                    colSpan={4 + (gradebook?.problems.length ?? 0)}
                     className="px-4 py-8 text-center text-sm text-gray-500"
                   >
                     No students match this filter.

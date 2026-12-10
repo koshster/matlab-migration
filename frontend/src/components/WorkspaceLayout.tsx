@@ -19,7 +19,7 @@ export default function WorkspaceLayout() {
 
   // 1-based, matching the contract's problem index.
   const [currentIndex, setCurrentIndex] = useState(1)
-  const [answers, setAnswers] = useState<Record<string, number | null>>({})
+  const [answers, setAnswers] = useState<Record<string, number | string | null>>({})
   const [lastCheck, setLastCheck] = useState<CheckResult | null>(null)
   const [saveStatus, setSaveStatus] = useState<'idle' | 'saving' | 'saved'>('idle')
   const [sidebarOpen, setSidebarOpen] = useState(false)
@@ -77,7 +77,7 @@ export default function WorkspaceLayout() {
 
   function handleBack() {
     if (!confirmLeave()) return
-    void navigate('/student/dashboard')
+    void navigate(`/student/dashboard?assignment=${encodeURIComponent(slug)}`)
   }
 
   function handleCheck() {

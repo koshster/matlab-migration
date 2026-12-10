@@ -297,3 +297,34 @@ async def get_analytics(
             for offset, ap in enumerate(problems)
         ],
     }
+
+
+@router.delete(
+    "/assignments/{assignment_id}/students/{student_id}/attempt",
+    status_code=status.HTTP_204_NO_CONTENT,
+    summary="Reset a student's attempt so they get a fresh problem seed",
+)
+async def reset_student_attempt(
+    assignment_id: uuid.UUID,
+    student_id: uuid.UUID,
+    instructor: Instructor = Depends(require_instructor),
+    db: AsyncSession = Depends(get_db),
+) -> None:
+    """Delete a student's StudentAssignment (and its Submissions) so they can redo."""
+    assignment = await _load_assignment(db, assignment_id)
+    await assert_course_role(db, assignment.course_id, instructor, minimum="ta")
+
+    sa_row = await db.execute(
+        select(StudentAssignment).where(
+            StudentAssignment.assignment_id == assignment_id,
+            StudentAssignment.student_id == student_id,
+        )
+    )
+    sa = sa_row.scalar_one_or_none()
+    if sa is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND, detail="Student attempt not found"
+        )
+
+    await db.delete(sa)
+    await db.commit()

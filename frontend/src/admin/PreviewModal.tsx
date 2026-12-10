@@ -11,14 +11,22 @@ import { getRenderer } from '../problems/registry'
 export default function PreviewModal({
   assignmentId,
   index,
+  hasUnsavedChanges = false,
+  onSaveFirst,
   onClose,
 }: {
   assignmentId: string
   index: number
+  hasUnsavedChanges?: boolean
+  onSaveFirst?: () => void
   onClose: () => void
 }) {
   const [seed, setSeed] = useState(1)
-  const { data: problem, isLoading, isError } = useAssignmentPreview(assignmentId, index, seed)
+  const { data: problem, isLoading, isError } = useAssignmentPreview(
+    assignmentId,
+    index,
+    seed,
+  )
 
   const Renderer = problem ? getRenderer(problem.problemType) : null
 
@@ -54,6 +62,21 @@ export default function PreviewModal({
         </header>
 
         <div className="flex-1 overflow-y-auto p-5">
+          {hasUnsavedChanges && (
+            <div className="mb-4 flex items-center justify-between gap-3 rounded-md border border-amber-200 bg-amber-50 p-3 text-sm text-amber-800">
+              <span>You have unsaved changes. Save your assignment before previewing so the preview matches your edits.</span>
+              {onSaveFirst && (
+                <button
+                  type="button"
+                  onClick={onSaveFirst}
+                  className="shrink-0 rounded-md bg-amber-600 px-3 py-1 text-xs font-medium text-white hover:bg-amber-700"
+                >
+                  Save changes
+                </button>
+              )}
+            </div>
+          )}
+
           {isLoading && (
             <div className="flex justify-center py-16">
               <div className="h-8 w-8 animate-spin rounded-full border-4 border-blue-600 border-t-transparent" />
@@ -62,7 +85,9 @@ export default function PreviewModal({
 
           {isError && (
             <p className="rounded-md bg-red-50 p-4 text-sm text-red-700">
-              Could not generate a preview for this problem.
+              {hasUnsavedChanges
+                ? 'Could not load preview because this problem has unsaved changes. Save your changes first, then try previewing again.'
+                : 'Could not generate a preview for this problem.'}
             </p>
           )}
 

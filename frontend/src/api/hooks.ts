@@ -263,6 +263,20 @@ export function useAssignmentAnalytics(assignmentId: string) {
   })
 }
 
+export function useResetStudentAttempt(assignmentId: string) {
+  const qc = useQueryClient()
+  return useMutation<undefined, ApiError, string>({
+    mutationFn: (studentId) =>
+      apiFetch(`/api/v1/admin/assignments/${assignmentId}/students/${studentId}/attempt`, {
+        method: 'DELETE',
+      }),
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: adminKeys.gradebook(assignmentId) })
+      void qc.invalidateQueries({ queryKey: adminKeys.analytics(assignmentId) })
+    },
+  })
+}
+
 export function useCourses() {
   return useQuery<CourseSummary[], ApiError>({
     queryKey: adminKeys.courses(),
@@ -524,6 +538,19 @@ export function usePublishAssignment(assignmentId: string, courseId: string) {
       }),
     onSuccess: (updated) => {
       qc.setQueryData(assignmentKeys.detail(assignmentId), updated)
+      void qc.invalidateQueries({ queryKey: assignmentKeys.list(courseId) })
+    },
+  })
+}
+
+export function useDeleteAssignment(courseId: string) {
+  const qc = useQueryClient()
+  return useMutation<undefined, ApiError, string>({
+    mutationFn: (assignmentId) =>
+      apiFetch(`/api/v1/admin/assignments/${assignmentId}`, {
+        method: 'DELETE',
+      }),
+    onSuccess: () => {
       void qc.invalidateQueries({ queryKey: assignmentKeys.list(courseId) })
     },
   })

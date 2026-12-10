@@ -140,7 +140,11 @@ export default function CourseDetailPage() {
       )}
 
       {tab === 'assignments' && (
-        <AssignmentsTab courseId={courseId} canManage={canManageRoster} />
+        <AssignmentsTab
+          courseId={courseId}
+          canManage={canManageRoster}
+          onViewGrades={() => { setTab('grades') }}
+        />
       )}
 
       {tab === 'grades' && <GradesTab courseId={courseId} />}

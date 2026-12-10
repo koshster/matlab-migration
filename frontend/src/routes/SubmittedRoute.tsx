@@ -1,6 +1,6 @@
-import { useParams } from 'react-router-dom'
-import { useResult } from '../api/hooks'
-import { useSession } from '../context/SessionContext'
+import { useNavigate, useParams } from 'react-router-dom'
+import { useResult, useStudentLogout } from '../api/hooks'
+import { useSession, useSetSession } from '../context/SessionContext'
 
 const statusStyle: Record<string, string> = {
   correct:    'bg-green-100 text-green-800',
@@ -16,7 +16,10 @@ const statusLabel: Record<string, string> = {
 
 export default function SubmittedScreen() {
   const { slug = '' } = useParams<{ slug: string }>()
+  const navigate = useNavigate()
   const session = useSession()
+  const setSession = useSetSession()
+  const logoutMutation = useStudentLogout()
   const { data, isLoading } = useResult(slug)
 
   if (isLoading) {
@@ -79,8 +82,39 @@ export default function SubmittedScreen() {
         </table>
 
         <p className="mt-6 text-center text-xs text-gray-400">
-          Your instructor has your results. You may close this tab.
+          Your instructor has your results.
         </p>
+
+        <div className="mt-5 flex flex-wrap items-center justify-center gap-3">
+          <button
+            type="button"
+            onClick={() => { void navigate('/student/dashboard') }}
+            className="rounded-lg bg-blue-600 px-4 py-2 text-sm font-semibold text-white hover:bg-blue-700"
+          >
+            Back to courses
+          </button>
+          <button
+            type="button"
+            onClick={() => { void navigate(`/assignment/${slug}?review=1`) }}
+            className="rounded-lg border border-gray-300 bg-white px-4 py-2 text-sm font-medium text-gray-700 hover:bg-gray-50"
+          >
+            Review assignment
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              logoutMutation.mutate(undefined, {
+                onSettled: () => {
+                  setSession(null)
+                  void navigate('/student/login')
+                },
+              })
+            }}
+            className="rounded-lg border border-gray-300 bg-white px-4 py-2 text-sm font-medium text-gray-700 hover:bg-gray-50"
+          >
+            Sign out
+          </button>
+        </div>
       </div>
     </main>
   )

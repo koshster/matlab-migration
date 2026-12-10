@@ -89,7 +89,7 @@ def resolve_saved_answers(
     submissions: Sequence[Submission],
     access: ProblemAccess,
     field_keys: Sequence[str],
-) -> dict[str, float | None]:
+) -> dict[str, float | str | None]:
     """Which answers to show for a problem, by access state.
 
     * ``locked_correct`` -- the answers from the submission that passed. The
