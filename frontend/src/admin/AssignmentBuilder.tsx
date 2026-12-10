@@ -135,13 +135,15 @@ export default function AssignmentBuilder() {
 
         <div className="flex shrink-0 items-center gap-2">
           <button
+            type="button"
             onClick={handleSave}
             disabled={!dirty || update.isPending}
-            className="rounded-md bg-blue-600 px-4 py-2 text-sm font-medium text-white hover:bg-blue-700 disabled:opacity-50"
+            className="rounded-md border border-gray-300 bg-white px-4 py-2 text-sm font-medium text-gray-700 hover:border-blue-400 disabled:opacity-40"
           >
             {update.isPending ? 'Saving…' : dirty ? 'Save changes' : 'Saved'}
           </button>
           <button
+            type="button"
             onClick={() => { publish.mutate(!draft.isPublished) }}
             disabled={publish.isPending || (!draft.isPublished && !canPublish)}
             title={
@@ -149,7 +151,12 @@ export default function AssignmentBuilder() {
                 ? 'Add at least one problem before publishing'
                 : undefined
             }
-            className="rounded-md border border-gray-300 px-4 py-2 text-sm font-medium text-gray-700 hover:border-blue-400 hover:text-blue-700 disabled:opacity-50"
+            className={[
+              'rounded-md px-4 py-2 text-sm font-medium disabled:opacity-40',
+              draft.isPublished
+                ? 'border border-gray-300 bg-white text-gray-700 hover:bg-gray-50'
+                : 'bg-blue-600 text-white hover:bg-blue-700',
+            ].join(' ')}
           >
             {publish.isPending
               ? 'Working…'
