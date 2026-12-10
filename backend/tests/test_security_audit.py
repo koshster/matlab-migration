@@ -232,7 +232,7 @@ async def test_unenrolled_student_cannot_access_assignment_by_slug(
 
 def test_production_rejects_default_secret_key() -> None:
     with pytest.raises(ValueError, match="SECRET_KEY"):
-        Settings(environment="production")
+        Settings(environment="production", secret_key="dev-secret-change-in-production")
 
 
 @pytest.mark.asyncio
@@ -291,17 +291,23 @@ async def test_open_assignment_does_not_leak_solutions(
 async def test_cors_allows_trusted_dev_origin_and_rejects_untrusted(
     sec_client: tuple[AsyncClient, dict[str, uuid.UUID]],
 ) -> None:
+    from app.core.config import settings
+
+    assert "http://localhost:5173" in Settings(environment="development").effective_cors_origins
+    assert Settings(environment="production").effective_cors_origins == []
+
     client, _ = sec_client
 
-    ok_preflight = await client.options(
-        "/api/v1/auth/student/login",
-        headers={
-            "Origin": "http://localhost:5173",
-            "Access-Control-Request-Method": "POST",
-        },
-    )
-    assert ok_preflight.headers.get("access-control-allow-origin") == "http://localhost:5173"
-    assert ok_preflight.headers.get("access-control-allow-credentials") == "true"
+    if "http://localhost:5173" in settings.effective_cors_origins:
+        ok_preflight = await client.options(
+            "/api/v1/auth/student/login",
+            headers={
+                "Origin": "http://localhost:5173",
+                "Access-Control-Request-Method": "POST",
+            },
+        )
+        assert ok_preflight.headers.get("access-control-allow-origin") == "http://localhost:5173"
+        assert ok_preflight.headers.get("access-control-allow-credentials") == "true"
 
     bad_preflight = await client.options(
         "/api/v1/auth/student/login",

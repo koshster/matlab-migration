@@ -79,7 +79,7 @@ async def _gather(
         )
     ).all()
 
-    rows = [
+    rows: list[tuple[RosterEntry, Student | None, StudentAssignment | None]] = [
         (entry, student, sa)
         for entry, student, sa in roster_rows
         if targeted_entry_ids is None or entry.id in targeted_entry_ids
