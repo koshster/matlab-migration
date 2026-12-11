@@ -1,11 +1,11 @@
 # Statics Platform
 
-A web replacement for MATLAB statics homework apps. Students solve randomly-generated statics problems (planar trusses, 2D rigid bodies, and beams) in the browser; the backend grades submissions server-side. An instructor dashboard lets Prof. Marko build assignments, view scores, reassign attempts, and export grades.
+A web replacement for MATLAB statics homework apps. Students solve randomly-generated statics problems (planar trusses, 2D rigid bodies, and beams) in the browser; the backend grades submissions server-side. An instructor dashboard lets Prof. Marko and course staff build assignments, inspect student submissions, grant deadline/attempt accommodations, override scores, reassign attempts, and export grades.
 
 ## What's included
 
 - **Student flow** — PID + password login, problem workspace with interactive SVG diagrams (truss, rigid body, and beam + V/M diagrams), answer panel with autosave, and instant feedback
-- **Instructor dashboard** — course & staff roles (owner, instructor, TA, reader), roster import, assignment builder with per-type presets, gradebook & analytics, student attempt reset/reassign, and Canvas CSV export
+- **Instructor dashboard** — course & staff roles (owner, instructor, TA, reader), roster import, assignment builder with per-type presets, gradebook & analytics, student submission replay modal, per-student deadline/attempt accommodations, score overrides, attempt reset/reassign, and Canvas CSV export
 - **Problem engine** — Python ports of the MATLAB generators: planar trusses (member forces & zero-force identification), 2D rigid-body equilibrium, and beams (support reactions & shear/bending moment diagrams)
 - **Backend** — FastAPI + PostgreSQL; all grading logic lives server-side; solutions are never sent to student routes
 - **Frontend** — React 18 + TypeScript + Tailwind; MSW mocks let the frontend run without the backend during development
