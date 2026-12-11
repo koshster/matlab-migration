@@ -2,32 +2,46 @@
 
 A web replacement for MATLAB statics homework apps. Students solve randomly-generated statics problems (planar trusses, 2D rigid bodies, and beams) in the browser; the backend grades submissions server-side. An instructor dashboard lets Prof. Marko and course staff build assignments, inspect student submissions, grant deadline/attempt accommodations, override scores, reassign attempts, and export grades.
 
-## What's included
+## Documentation
 
-- **Student flow** — PID + password login, problem workspace with interactive SVG diagrams (truss, rigid body, and beam + V/M diagrams), answer panel with autosave, and instant feedback
-- **Instructor dashboard** — course & staff roles (owner, instructor, TA, reader), roster import, assignment builder with per-type presets, gradebook & analytics, student submission replay modal, per-student deadline/attempt accommodations, score overrides, attempt reset/reassign, and Canvas CSV export
-- **Problem engine** — Python ports of the MATLAB generators: planar trusses (member forces & zero-force identification), 2D rigid-body equilibrium, and beams (support reactions & shear/bending moment diagrams)
-- **Backend** — FastAPI + PostgreSQL; all grading logic lives server-side; solutions are never sent to student routes
-- **Frontend** — React 18 + TypeScript + Tailwind; MSW mocks let the frontend run without the backend during development
+- **[LOCAL.md](LOCAL.md)** — Local development setup (Docker & bare-metal venv/npm), seeding, tests, and linters
+- **[DEPLOY.md](DEPLOY.md)** — Step-by-step DigitalOcean Droplet deployment with Docker Compose & Caddy HTTPS
+- **[PRODUCTION.md](PRODUCTION.md)** — Production security checklist, backups, monitoring, FERPA hygiene, and operations
+- **[AGENTS.md](AGENTS.md)** — Engineering guidelines, architecture rules, and security invariants
+
+---
+
+## What's Included
+
+- **Student flow** — `@ucsd.edu` Google Sign-In (plus dev-only PID + password fallback), course invitations, problem workspace with interactive SVG diagrams (truss, rigid body, and beam + V/M diagrams), answer panel with autosave, and instant feedback
+- **Instructor dashboard** — Course & staff roles (`owner`, `instructor`, `ta`, `reader`), CSV roster import, assignment builder with per-type presets, gradebook & analytics, student submission replay modal, per-student deadline/attempt accommodations, score overrides, attempt reset/reassign, and Canvas CSV export
+- **Problem engine** — Python ports of the MATLAB generators using NumPy/SciPy:
+  - **Planar Trusses:** simple truss determinacy ($m = 2n - 3$), $\ge 30^\circ$ angle thresholds, outward pin/roller supports, `question_mode` `1` (Member Forces) and `2` (Zero-Force Members)
+  - **2D Rigid Bodies:** continuous L/T/multi-segment bodies, 3 Rollers / Pin + Roller / Fixed Wall supports, global static equilibrium solver
+  - **2D Beams:** Fixed Wall and Pin + Roller beams under point loads, couples, and rectangular/triangular distributed loads, `question_mode` `1` (Reactions), `2` (V/M Diagram MC), and `3` (Two-Part)
+- **Backend** — FastAPI + SQLAlchemy 2.0 (Async) + PostgreSQL 16 + Alembic; follows SOLID architecture where `app/problems/` is decoupled from HTTP/DB and solutions are never sent to student routes
+- **Frontend** — React 18 + TypeScript + Tailwind + TanStack Query; MSW mocks let the frontend run without the backend during development
+
+---
 
 ## Prerequisites
 
 - [Docker Desktop](https://www.docker.com/products/docker-desktop/)
 - [Node.js / npm](https://nodejs.org/) (for local frontend commands, e.g. `npm --prefix frontend run test:run`) or [pnpm](https://pnpm.io/installation) (used by `Makefile` and Docker builds)
 
-## Getting started
+---
+
+## Quick Start
+
+See **[LOCAL.md](LOCAL.md)** for full local dev instructions, seed credentials, and testing commands.
 
 ```bash
-# 1. Clone the repo
-git clone <repo-url>
-cd statics-platform
+# 1. Start Postgres, backend, and frontend
+docker compose up -d --build
 
-# 2. Start all services (Postgres, backend, frontend)
-make dev
-
-# 3. In a separate terminal, run migrations and seed initial data
-make migrate
-make seed
+# 2. Apply Alembic migrations and seed demo data
+docker compose exec backend .venv/bin/alembic upgrade head
+docker compose exec backend .venv/bin/python -m app.scripts.seed
 ```
 
 | Service  | URL                        |
@@ -36,66 +50,84 @@ make seed
 | Backend  | http://localhost:8000       |
 | API docs | http://localhost:8000/docs  |
 
-Health check: `curl localhost:8000/api/v1/health` should return `{"status":"ok"}`.
+Health check: `curl localhost:8000/api/v1/health` returns `{"status":"ok"}`.
 
-The seed script creates one course, one 8-problem truss assignment, and one instructor account.
+---
 
-## Common commands
+## Frontend Architecture
 
-```bash
-make dev      # start everything (postgres + backend hot-reload + vite dev server)
-make test     # run pytest (backend) + vitest (frontend)
-make lint     # ruff + mypy --strict + eslint + tsc --noEmit
-make format   # ruff format + prettier
-make migrate  # apply Alembic migrations
-make seed     # insert demo data
-make clean    # tear down containers and volumes
+Built with React 18, TypeScript, Vite, Tailwind CSS, React Router, and TanStack Query, typed against the shared OpenAPI contract (`packages/contract/src/index.ts`):
+
+- `frontend/src/api/` — `apiFetch` client (`credentials: 'include'`) and TanStack Query hooks (`hooks.ts`)
+- `frontend/src/context/` — Student (`SessionContext`) and staff (`InstructorContext`) session providers
+- `frontend/src/student/` — Student `@ucsd.edu` Google Sign-In + dev fallback (`AuthPage.tsx`), dashboard, and course invitations
+- `frontend/src/admin/` — Course management, CSV roster import, `AssignmentBuilder`, `GradesTab`, `StudentSubmissionModal`, and Canvas CSV export (`gradebookExport.ts`)
+- `frontend/src/problems/` — Lazy-loaded SVG diagram renderers (`registry.ts` -> `truss/`, `rigid_body/`, `beam/`, `shared/`)
+- `frontend/src/components/` & `routes/` — Shared problem workspace (`WorkspaceLayout.tsx`), status badges, and route guards
+- `frontend/src/mocks/` — MSW mock handlers for standalone frontend dev (`VITE_MSW=true`) and Vitest
+
+---
+
+## Database Schema Overview
+
+```mermaid
+erDiagram
+    INSTRUCTOR ||--o{ COURSE : owns
+    INSTRUCTOR ||--o{ COURSE_INSTRUCTOR : joins
+    COURSE ||--o{ COURSE_INSTRUCTOR : employs
+    COURSE ||--o{ ROSTER_ENTRY : rosters
+    COURSE ||--o{ ASSIGNMENT : contains
+    STUDENT ||--o{ ROSTER_ENTRY : links
+    STUDENT ||--o{ STUDENT_ASSIGNMENT : undertakes
+    ASSIGNMENT ||--o{ ASSIGNMENT_PROBLEM : contains
+    ASSIGNMENT ||--o{ ASSIGNMENT_TARGET : targets
+    ROSTER_ENTRY ||--o{ ASSIGNMENT_TARGET : targeted_by
+    ASSIGNMENT ||--o{ STUDENT_ASSIGNMENT : tracks
+    STUDENT_ASSIGNMENT ||--o{ SUBMISSION : logs
+
+    STUDENT {
+        uuid id PK
+        string pid UK "Student PID"
+        string email UK "Verified @ucsd.edu email (nullable)"
+        string google_sub UK "Google OIDC subject (nullable)"
+        string first_name
+        string last_name
+        string password_hash "Argon2id hash (nullable for Google Auth)"
+    }
+
+    STUDENT_ASSIGNMENT {
+        uuid id PK
+        uuid student_id FK
+        uuid assignment_id FK
+        int seed
+        jsonb draft_answers
+        datetime started_at
+        datetime submitted_at
+        datetime finalized_at
+        float final_score
+        datetime due_at_override
+        int extra_attempts
+        float score_override
+        string override_reason
+    }
 ```
 
-## Environment variables
+---
 
-Docker Compose supplies sane defaults for local development — no `.env` file required. For production, set:
+## Environment Variables
 
-| Variable                 | Default                           | Notes                                                                    |
-| ------------------------ | --------------------------------- | ------------------------------------------------------------------------ |
-| `POSTGRES_DB`            | `statics`                         |                                                                          |
-| `POSTGRES_USER`          | `statics`                         |                                                                          |
-| `POSTGRES_PASSWORD`      | `secret`                          | Change in production                                                     |
-| `SECRET_KEY`             | `dev-secret-change-in-production` | **Required in production** (32+ bytes; app refuses default outside dev)  |
-| `INSTRUCTOR_INVITE_CODE` | `None`                            | Required for instructor registration outside dev (or whenever set)       |
-| `CORS_ORIGINS`           | `None`                            | JSON list of allowed frontend origins in production                      |
-| `ENVIRONMENT`            | `development`                     |                                                                          |
+Docker Compose supplies sane defaults for local development — no `.env` file is required. For production, see [DEPLOY.md](DEPLOY.md) and [PRODUCTION.md](PRODUCTION.md):
 
-## Hosting
-
-The app is split into three pieces that need to be deployed: the **backend** (FastAPI), the **frontend** (static files), and a **PostgreSQL 16** database. Both Dockerfiles already have a hardened `prod` target (non-root user, no hot-reload, 4 workers for the backend, nginx for the frontend).
-
-### What you need
-
-| Piece | Requirement |
-| ----- | ----------- |
-| PostgreSQL 16 | Managed database — e.g. Supabase, Railway, Render Postgres, AWS RDS |
-| Backend | A service that can run a Docker container and expose port 8000 — e.g. Railway, Render, Fly.io, AWS ECS |
-| Frontend | A static host or CDN — e.g. Cloudflare Pages, Vercel, Netlify, or the nginx prod image on the same platform as the backend |
-| HTTPS | Required for the httpOnly JWT cookie to work; most platforms provide this automatically |
-
-### Build the production images
-
-```bash
-# Backend
-docker build --target prod -t statics-backend ./backend
-
-# Frontend (set VITE_API_BASE_URL to your backend's public URL at build time)
-docker build \
-  --target prod \
-  --build-arg VITE_API_BASE_URL=https://api.yourdomain.com \
-  -t statics-frontend .
-```
-
-### Checklist before going live
-
-1. **Secrets** — set `SECRET_KEY` (32+ byte random string; the backend refuses to start in production with the dev default), `INSTRUCTOR_INVITE_CODE`, and `POSTGRES_PASSWORD` via your platform's secret manager; never commit them.
-2. **Migrations** — run `alembic upgrade head` once against the production database before starting the backend.
-3. **CORS** — set `CORS_ORIGINS` (JSON array, e.g. `["https://yourdomain.com"]`) to allow your frontend domain.
-4. **HTTPS** — terminate TLS in front of the backend (reverse proxy or platform-managed certificate).
-5. **FERPA** — student PID and name data must stay within your institution's approved infrastructure; verify your chosen provider qualifies.
+| Variable                       | Default                                      | Notes                                                                    |
+| ------------------------------ | -------------------------------------------- | ------------------------------------------------------------------------ |
+| `POSTGRES_DB`                  | `statics`                                    |                                                                          |
+| `POSTGRES_USER`                | `statics`                                    |                                                                          |
+| `POSTGRES_PASSWORD`            | `secret`                                     | Change in production                                                     |
+| `SECRET_KEY`                   | `dev-secret-change-in-production`            | **Required in production** (32+ bytes; app refuses default outside dev)  |
+| `INSTRUCTOR_INVITE_CODE`       | `None`                                       | Required for instructor registration outside dev (or whenever set)       |
+| `CORS_ORIGINS`                 | `None`                                       | JSON list of allowed frontend origins in production                      |
+| `ENVIRONMENT`                  | `development`                                |                                                                          |
+| `COOKIE_SECURE`                | `None` (`false` in dev, `true` in prod)      | Controls `Secure` flag on session cookies                                |
+| `GOOGLE_CLIENT_ID`             | `None`                                       | Google OAuth 2.0 Web Client ID for `@ucsd.edu` student sign-in           |
+| `GOOGLE_ALLOWED_DOMAIN`        | `ucsd.edu`                                   | Required `hd` / email domain for student Google sign-in                  |
+| `ENABLE_STUDENT_PASSWORD_AUTH` | `None` (`true` in dev/test, `false` in prod) | Enables/disables student PID + password login/registration               |

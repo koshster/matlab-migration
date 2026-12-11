@@ -28,6 +28,18 @@ class Student(Base):
         nullable=False,
         comment="University Student ID (e.g. A10000001)",
     )
+    email: Mapped[str | None] = mapped_column(
+        String(255),
+        unique=True,
+        index=True,
+        nullable=True,
+    )
+    google_sub: Mapped[str | None] = mapped_column(
+        String(255),
+        unique=True,
+        index=True,
+        nullable=True,
+    )
     first_name: Mapped[str] = mapped_column(String(128), nullable=False)
     last_name: Mapped[str] = mapped_column(String(128), nullable=False)
     password_hash: Mapped[str | None] = mapped_column(String(255), nullable=True)

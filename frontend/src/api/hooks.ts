@@ -12,6 +12,10 @@ type SubmissionResult = components['schemas']['SubmissionResult']
 type StudentLoginRequest = components['schemas']['StudentLoginRequest']
 type StudentRegisterRequest = components['schemas']['StudentRegisterRequest']
 type StudentAuthResponse = components['schemas']['StudentAuthResponse']
+type AuthConfigResponse = components['schemas']['AuthConfigResponse']
+type GoogleAuthRequest = components['schemas']['GoogleAuthRequest']
+type GoogleCompleteRequest = components['schemas']['GoogleCompleteRequest']
+type GoogleAuthResponse = components['schemas']['GoogleAuthResponse']
 type StudentAssignmentItem = components['schemas']['StudentAssignmentListItem']
 type InstructorLoginRequest = components['schemas']['InstructorLoginRequest']
 type InstructorRegisterRequest = components['schemas']['InstructorRegisterRequest']
@@ -41,6 +45,34 @@ const keys = {
 // ---------------------------------------------------------------------------
 // Student auth
 // ---------------------------------------------------------------------------
+
+export function useAuthConfig() {
+  return useQuery<AuthConfigResponse, ApiError>({
+    queryKey: ['auth', 'config'],
+    queryFn: () => apiFetch('/api/v1/auth/config'),
+    staleTime: 5 * 60 * 1000,
+  })
+}
+
+export function useStudentGoogleLogin() {
+  return useMutation<GoogleAuthResponse, ApiError, GoogleAuthRequest>({
+    mutationFn: (body) =>
+      apiFetch('/api/v1/auth/student/google', {
+        method: 'POST',
+        body: JSON.stringify(body),
+      }),
+  })
+}
+
+export function useStudentGoogleComplete() {
+  return useMutation<GoogleAuthResponse, ApiError, GoogleCompleteRequest>({
+    mutationFn: (body) =>
+      apiFetch('/api/v1/auth/student/google/complete', {
+        method: 'POST',
+        body: JSON.stringify(body),
+      }),
+  })
+}
 
 export function useStudentLogin() {
   return useMutation<StudentAuthResponse, ApiError, StudentLoginRequest>({
@@ -261,6 +293,7 @@ export interface StudentSubmissionProblem {
   points: number
   isPassed: boolean
   bestNetScore: number
+  scoreOverride: number | null
   attemptCount: number
   attempts: StudentSubmissionAttempt[]
   prompt: { title: string; body: string; notes: string[] }
@@ -301,6 +334,7 @@ export interface StudentSubmissionDetail {
   dueAtOverride: string | null
   extraAttempts: number
   scoreOverride: number | null
+  problemOverrides: Record<string, number>
   overrideReason: string | null
   assignmentMaxAttempts: number | null
   effectiveMaxAttempts: number | null
@@ -312,6 +346,7 @@ export interface StudentAccommodationUpdate {
   dueAtOverride?: string | null
   extraAttempts?: number
   scoreOverride?: number | null
+  problemOverrides?: Record<string, number | null>
   overrideReason?: string | null
 }
 
@@ -321,6 +356,7 @@ export interface StudentAccommodationResponse {
   dueAtOverride: string | null
   extraAttempts: number
   scoreOverride: number | null
+  problemOverrides: Record<string, number>
   overrideReason: string | null
   effectiveMaxAttempts: number | null
   effectiveDueAt: string | null

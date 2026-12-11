@@ -77,3 +77,16 @@ class InstructorLoginRequest(_EmailBody):
     """Instructor/TA login input payload."""
 
     password: str = Field(min_length=1)
+
+
+class GoogleAuthRequest(BaseModel):
+    """Google Identity Services credential payload for student sign-in."""
+
+    credential: str = Field(min_length=10, max_length=10000)
+
+
+class GoogleCompleteRequest(BaseModel):
+    """One-time PID completion payload for unrostered Google student logins."""
+
+    pendingToken: str = Field(min_length=10, max_length=4096)
+    pid: str = Field(min_length=1, max_length=32)

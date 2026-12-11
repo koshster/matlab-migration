@@ -29,6 +29,9 @@ services:
       SECRET_KEY: ${SECRET_KEY:-dev-secret-change-in-production}
       ENVIRONMENT: ${ENVIRONMENT:-development}
       LOG_LEVEL: ${LOG_LEVEL:-INFO}
+      GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
+      GOOGLE_ALLOWED_DOMAIN: ${GOOGLE_ALLOWED_DOMAIN:-ucsd.edu}
+      ENABLE_STUDENT_PASSWORD_AUTH: ${ENABLE_STUDENT_PASSWORD_AUTH:-true}
     ports:
       - "8000:8000"
     volumes:

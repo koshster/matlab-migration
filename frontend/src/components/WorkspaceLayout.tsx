@@ -24,6 +24,7 @@ export default function WorkspaceLayout() {
   const [saveStatus, setSaveStatus] = useState<'idle' | 'saving' | 'saved'>('idle')
   const [sidebarOpen, setSidebarOpen] = useState(false)
   const [isDirty, setIsDirty] = useState(false)
+  const [showSubmitModal, setShowSubmitModal] = useState(false)
 
   const { data: assignment } = useAssignment(slug)
   const { data: problem, isLoading: problemLoading, isError: problemError } = useProblem(slug, currentIndex)
@@ -105,11 +106,32 @@ export default function WorkspaceLayout() {
   }
 
   function handleSubmit() {
-    if (!window.confirm('Submit your assignment? You cannot make changes after submitting.')) return
+    setShowSubmitModal(true)
+  }
+
+  function confirmSubmit() {
     submitMutation.mutate(undefined, {
-      onSuccess: () => { void navigate(`/assignment/${slug}/submitted`) },
+      onSuccess: () => {
+        setShowSubmitModal(false)
+        void navigate(`/assignment/${slug}/submitted`)
+      },
     })
   }
+
+  const submitWarnings = (() => {
+    const problems = assignment?.problems ?? []
+    const unattempted = problems.filter((p) => p.status === 'no_attempt').map((p) => p.index)
+    const maxAttempts = assignment?.maxAttempts ?? null
+    const attemptsRemaining = problems
+      .filter(
+        (p) =>
+          p.status !== 'correct' &&
+          !p.locked &&
+          (maxAttempts === null || p.attemptCount < maxAttempts),
+      )
+      .map((p) => p.index)
+    return { unattempted, attemptsRemaining, maxAttempts }
+  })()
 
   const DiagramRenderer = problem ? getRenderer(problem.problemType) : null
 
@@ -263,6 +285,84 @@ export default function WorkspaceLayout() {
           saveStatus={saveStatus}
         />
       </div>
+
+      {showSubmitModal && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="submit-modal-title"
+        >
+          <div className="w-full max-w-md rounded-lg border border-gray-200 bg-white p-6 shadow-lg">
+            <h2 id="submit-modal-title" className="text-lg font-semibold text-gray-900">
+              Submit assignment?
+            </h2>
+
+            {(submitWarnings.unattempted.length > 0 ||
+              submitWarnings.attemptsRemaining.length > 0) && (
+              <div className="mt-3 space-y-2 rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">
+                {submitWarnings.unattempted.length > 0 && (
+                  <p>
+                    You have not attempted{' '}
+                    <strong>
+                      Problem{submitWarnings.unattempted.length === 1 ? '' : 's'}{' '}
+                      {submitWarnings.unattempted.map((n) => `#${n}`).join(', ')}
+                    </strong>
+                    .
+                  </p>
+                )}
+                {submitWarnings.attemptsRemaining.length > 0 && (
+                  <p>
+                    {submitWarnings.maxAttempts !== null
+                      ? 'You still have remaining check attempts on '
+                      : 'You have not yet completed '}
+                    <strong>
+                      Problem{submitWarnings.attemptsRemaining.length === 1 ? '' : 's'}{' '}
+                      {submitWarnings.attemptsRemaining.map((n) => `#${n}`).join(', ')}
+                    </strong>
+                    .
+                  </p>
+                )}
+              </div>
+            )}
+
+            <p className="mt-3 text-sm text-gray-600">
+              Once you submit, your assignment will be locked and you will not be able to make
+              further changes.
+            </p>
+
+            {submitMutation.error && (
+              <p className="mt-2 text-sm text-red-600">{submitMutation.error.message}</p>
+            )}
+
+            <div className="mt-5 flex justify-end gap-2">
+              <button
+                type="button"
+                disabled={submitMutation.isPending}
+                onClick={() => {
+                  setShowSubmitModal(false)
+                }}
+                className="rounded-lg border border-gray-300 px-4 py-2 text-sm font-medium text-gray-700 hover:bg-gray-50 disabled:opacity-50"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                disabled={submitMutation.isPending}
+                onClick={confirmSubmit}
+                className="rounded-lg bg-blue-600 px-4 py-2 text-sm font-semibold text-white hover:bg-blue-700 disabled:opacity-50"
+              >
+                {submitMutation.isPending
+                  ? 'Submitting…'
+                  : submitWarnings.unattempted.length > 0 ||
+                      submitWarnings.attemptsRemaining.length > 0
+                    ? 'Submit anyway'
+                    : 'Submit assignment'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   )
 }

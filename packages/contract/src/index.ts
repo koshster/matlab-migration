@@ -21,6 +21,57 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/auth/config": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Public authentication configuration */
+        get: operations["getAuthConfig"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/auth/student/google": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Authenticate a student with a Google ID token (@ucsd.edu) */
+        post: operations["googleLoginStudent"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/auth/student/google/complete": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Complete unrostered Google student login with UCSD PID */
+        post: operations["googleCompleteStudent"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/auth/student/register": {
         parameters: {
             query?: never;
@@ -608,6 +659,24 @@ export interface components {
         StudentAuthResponse: {
             student: components["schemas"]["StudentRecord"];
         };
+        AuthConfigResponse: {
+            googleClientId: string | null;
+            studentPasswordAuthEnabled: boolean;
+        };
+        GoogleAuthRequest: {
+            credential: string;
+        };
+        GoogleCompleteRequest: {
+            pendingToken: string;
+            pid: string;
+        };
+        GoogleAuthResponse: {
+            /** @enum {string} */
+            status: "ok" | "needs_pid";
+            student?: components["schemas"]["StudentRecord"];
+            pendingToken?: string;
+            email?: string;
+        };
         StudentRecord: {
             /** Format: uuid */
             id: string;
@@ -856,6 +925,9 @@ export interface components {
             dueAtOverride?: string | null;
             extraAttempts?: number;
             scoreOverride?: number | null;
+            problemOverrides?: {
+                [key: string]: number;
+            };
             overrideReason?: string | null;
             problems: components["schemas"]["GradebookCell"][];
         };
@@ -870,6 +942,9 @@ export interface components {
             dueAtOverride?: string | null;
             extraAttempts?: number | null;
             scoreOverride?: number | null;
+            problemOverrides?: {
+                [key: string]: number | null;
+            } | null;
             overrideReason?: string | null;
         };
         StudentAccommodationResponse: {
@@ -881,6 +956,9 @@ export interface components {
             dueAtOverride: string | null;
             extraAttempts: number;
             scoreOverride: number | null;
+            problemOverrides?: {
+                [key: string]: number;
+            };
             overrideReason: string | null;
             effectiveMaxAttempts: number | null;
             /** Format: date-time */
@@ -909,6 +987,9 @@ export interface components {
             dueAtOverride: string | null;
             extraAttempts: number;
             scoreOverride: number | null;
+            problemOverrides?: {
+                [key: string]: number;
+            };
             overrideReason: string | null;
             assignmentMaxAttempts: number | null;
             effectiveMaxAttempts: number | null;
@@ -1294,6 +1375,109 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["HealthResponse"];
                 };
+            };
+        };
+    };
+    getAuthConfig: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Auth configuration */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AuthConfigResponse"];
+                };
+            };
+        };
+    };
+    googleLoginStudent: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["GoogleAuthRequest"];
+            };
+        };
+        responses: {
+            /** @description Authenticated or requires one-time PID completion */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GoogleAuthResponse"];
+                };
+            };
+            /** @description Invalid Google token */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Non-UCSD or unverified Google account */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description PID already bound to another Google account */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    googleCompleteStudent: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["GoogleCompleteRequest"];
+            };
+        };
+        responses: {
+            /** @description Account linked and session cookie set */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GoogleAuthResponse"];
+                };
+            };
+            /** @description Pending token invalid or expired */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description PID already bound to another Google account */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };

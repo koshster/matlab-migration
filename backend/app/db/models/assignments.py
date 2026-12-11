@@ -153,6 +153,9 @@ class StudentAssignment(Base):
         Integer, default=0, server_default="0", nullable=False
     )
     score_override: Mapped[float | None] = mapped_column(Float, nullable=True)
+    problem_overrides: Mapped[dict[str, float]] = mapped_column(
+        JSON, default=dict, server_default="{}", nullable=False
+    )
     override_reason: Mapped[str | None] = mapped_column(String(512), nullable=True)
 
     # Relationships
