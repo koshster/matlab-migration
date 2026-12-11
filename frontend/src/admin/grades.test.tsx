@@ -262,4 +262,60 @@ describe('instructor grades tab', () => {
     expect(screen.getByRole('button', { name: /^Extended \(1\)$/ })).toBeInTheDocument()
     expect(screen.getByRole('button', { name: /^Overridden \(1\)$/ })).toBeInTheDocument()
   })
+
+  it('opens Canvas CSV Sync modal, uploads template, and previews merge', async () => {
+    server.use(
+      http.get('http://localhost:8000/api/v1/admin/courses/:courseId/gradebook', ({ params }) =>
+        HttpResponse.json({
+          courseId: params['courseId'],
+          assignments: [
+            {
+              id: 'a1',
+              slug: 'hw1',
+              title: 'Truss HW 1',
+              totalPoints: 10,
+              isPublished: true,
+              dueAt: null,
+            },
+            {
+              id: 'a2',
+              slug: 'hw2',
+              title: 'Beam HW 2',
+              totalPoints: 8,
+              isPublished: false,
+              dueAt: null,
+            },
+          ],
+          rows: [
+            {
+              studentId: 's1',
+              displayName: 'Alice Chen',
+              externalId: '123456789',
+              email: 'alice@ucsd.edu',
+              scores: { a1: 9, a2: null },
+            },
+          ],
+        }),
+      ),
+    )
+
+    const user = await openGradesTab()
+    await user.click(await screen.findByRole('button', { name: /canvas csv sync/i }))
+
+    const dialog = await screen.findByRole('dialog', { name: /canvas csv sync/i })
+    expect(await within(dialog).findByText(/1 of 2/i)).toBeInTheDocument()
+
+    const fileInput = dialog.querySelector('input[type="file"]')
+    if (!(fileInput instanceof HTMLInputElement)) throw new Error('expected file input')
+    const csvContent = [
+      'Student,ID,SIS User ID,SIS Login ID,Section,Truss HW 1 (111)',
+      '    Points Possible,,,,,10',
+      '"Chen, Alice",101,123456789,alice,Sec 01,',
+    ].join('\n')
+    const file = new File([csvContent], 'canvas-export.csv', { type: 'text/csv' })
+    await user.upload(fileInput, file)
+
+    expect(await within(dialog).findByText(/Loaded: canvas-export\.csv/i)).toBeInTheDocument()
+    expect(within(dialog).getByText('1 / 1')).toBeInTheDocument()
+  })
 })

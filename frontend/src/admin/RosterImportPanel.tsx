@@ -112,11 +112,35 @@ export default function RosterImportPanel({
 
   return (
     <div className="mb-6 rounded-lg border border-gray-200 bg-white p-4">
-      <h3 className="font-semibold text-gray-900">Add students</h3>
-      <p className="mt-1 text-sm text-gray-500">
-        Students who have not signed up yet can be added now — their assignments
-        are reserved and appear once they register and accept.
-      </p>
+      <div className="flex flex-wrap items-start justify-between gap-2">
+        <div>
+          <h3 className="font-semibold text-gray-900">Add students</h3>
+          <p className="mt-1 text-sm text-gray-500">
+            Students who have not signed up yet can be added now — their assignments
+            are reserved and appear once they register and accept.
+          </p>
+        </div>
+        <label className="cursor-pointer rounded-md border border-gray-300 bg-white px-3 py-1.5 text-xs font-medium text-gray-700 hover:bg-gray-50">
+          Upload CSV file
+          <input
+            type="file"
+            accept=".csv,.tsv,.txt"
+            className="hidden"
+            onChange={(e) => {
+              const file = e.target.files?.[0]
+              if (!file) return
+              const reader = new FileReader()
+              reader.onload = () => {
+                if (typeof reader.result === 'string') {
+                  setText(reader.result)
+                }
+              }
+              reader.readAsText(file)
+              e.target.value = ''
+            }}
+          />
+        </label>
+      </div>
 
       <textarea
         value={text}

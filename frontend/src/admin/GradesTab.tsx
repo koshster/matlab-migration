@@ -6,6 +6,7 @@ import {
   useResetStudentAttempt,
 } from '../api/hooks'
 import StatusBadge from '../components/StatusBadge'
+import CanvasSyncModal from './CanvasSyncModal'
 import StudentSubmissionModal from './StudentSubmissionModal'
 import { buildCanvasCsv } from './gradebookExport'
 
@@ -82,6 +83,7 @@ export default function GradesTab({ courseId }: { courseId: string }) {
   const [sortBy, setSortBy] = useState<SortKey>('default')
   const [search, setSearch] = useState('')
   const [selectedStudent, setSelectedStudent] = useState<{ id: string; name: string } | null>(null)
+  const [showCanvasSync, setShowCanvasSync] = useState(false)
 
   const assignmentId = selectedId || (assignments?.[0]?.id ?? '')
   const { data: gradebook, isLoading: loadingBook } = useGradebook(assignmentId)
@@ -179,24 +181,35 @@ export default function GradesTab({ courseId }: { courseId: string }) {
             </option>
           ))}
         </select>
-        <button
-          disabled={!gradebook}
-          onClick={() => {
-            if (!gradebook) return
-            const csv = buildCanvasCsv({ title: gradebook.title, rows: gradebook.rows })
-            const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' })
-            const url = URL.createObjectURL(blob)
-            const a = Object.assign(document.createElement('a'), {
-              href: url,
-              download: `${gradebook.slug}-grades.csv`,
-            })
-            a.click()
-            URL.revokeObjectURL(url)
-          }}
-          className="ml-auto rounded-md border border-gray-300 px-3 py-1.5 text-sm hover:bg-gray-50 disabled:opacity-40"
-        >
-          Export CSV
-        </button>
+        <div className="ml-auto flex items-center gap-2">
+          <button
+            type="button"
+            onClick={() => {
+              setShowCanvasSync(true)
+            }}
+            className="rounded-md border border-blue-600 px-3 py-1.5 text-sm font-medium text-blue-700 hover:bg-blue-50"
+          >
+            Canvas CSV Sync
+          </button>
+          <button
+            disabled={!gradebook}
+            onClick={() => {
+              if (!gradebook) return
+              const csv = buildCanvasCsv({ title: gradebook.title, rows: gradebook.rows })
+              const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' })
+              const url = URL.createObjectURL(blob)
+              const a = Object.assign(document.createElement('a'), {
+                href: url,
+                download: `${gradebook.slug}-grades.csv`,
+              })
+              a.click()
+              URL.revokeObjectURL(url)
+            }}
+            className="rounded-md border border-gray-300 px-3 py-1.5 text-sm hover:bg-gray-50 disabled:opacity-40"
+          >
+            Export CSV
+          </button>
+        </div>
       </div>
 
       {analytics && (
@@ -265,24 +278,36 @@ export default function GradesTab({ courseId }: { courseId: string }) {
         </>
       )}
 
-      <div className="flex flex-wrap items-center gap-2">
-        {FILTERS.map((f) => (
-          <button
-            key={f.key}
-            onClick={() => {
-              setFilter(f.key)
+      <div className="space-y-2.5">
+        <div className="flex flex-wrap items-center gap-1.5">
+          {FILTERS.map((f) => (
+            <button
+              key={f.key}
+              onClick={() => {
+                setFilter(f.key)
+              }}
+              className={[
+                'rounded-md border px-2.5 py-1 text-xs font-medium',
+                filter === f.key
+                  ? 'border-blue-600 bg-blue-50 text-blue-700'
+                  : 'border-gray-300 text-gray-600 hover:bg-gray-50',
+              ].join(' ')}
+            >
+              {f.label} ({counts[f.key] ?? 0})
+            </button>
+          ))}
+        </div>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <input
+            type="search"
+            value={search}
+            onChange={(e) => {
+              setSearch(e.target.value)
             }}
-            className={[
-              'rounded-full border px-3 py-1 text-xs font-medium',
-              filter === f.key
-                ? 'border-blue-600 bg-blue-50 text-blue-700'
-                : 'border-gray-300 text-gray-600 hover:bg-gray-50',
-            ].join(' ')}
-          >
-            {f.label} ({counts[f.key] ?? 0})
-          </button>
-        ))}
-        <div className="ml-auto flex flex-wrap items-center gap-2">
+            placeholder="Search name or ID (TSN/PID)"
+            aria-label="Search students"
+            className="w-64 rounded-md border border-gray-300 px-3 py-1.5 text-sm"
+          />
           <select
             aria-label="Sort students"
             value={sortBy}
@@ -297,16 +322,6 @@ export default function GradesTab({ courseId }: { courseId: string }) {
             <option value="score_asc">Sort: Score (low to high)</option>
             <option value="activity_desc">Sort: Recent activity</option>
           </select>
-          <input
-            type="search"
-            value={search}
-            onChange={(e) => {
-              setSearch(e.target.value)
-            }}
-            placeholder="Search name or ID (TSN/PID)"
-            aria-label="Search students"
-            className="rounded-md border border-gray-300 px-3 py-1.5 text-sm"
-          />
         </div>
       </div>
 
@@ -447,6 +462,15 @@ export default function GradesTab({ courseId }: { courseId: string }) {
           totalPoints={total}
           onClose={() => {
             setSelectedStudent(null)
+          }}
+        />
+      )}
+
+      {showCanvasSync && (
+        <CanvasSyncModal
+          courseId={courseId}
+          onClose={() => {
+            setShowCanvasSync(false)
           }}
         />
       )}

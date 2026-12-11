@@ -91,7 +91,7 @@ docker compose -f compose.prod.yml exec -T postgres \
    - Use **Save changes** then **Preview** on at least 2–3 seeds for every problem slot before clicking **Publish**.
    - Confirm `dueAt`, `hardDeadlineAt` (if `allowLate` is on), `maxAttempts`, and `revealSolutionsAfterClose`.
 4. **Canvas Grade Sync:**
-   - Export gradebook CSV from the **Grades** tab after deadlines pass (or after applying manual score overrides / accommodations) and spot-check 2–3 rows in Canvas before posting.
+   - Use **Grades -> Canvas CSV Sync** (uploading your current Canvas gradebook export to fill in selected assignments, or exporting a standalone multi-assignment CSV) after deadlines pass or overrides are applied, and spot-check 2–3 rows in Canvas before posting.
 
 ---
 

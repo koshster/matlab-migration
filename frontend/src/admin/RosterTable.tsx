@@ -3,6 +3,7 @@ import { useRoster, useUpdateRosterEntry } from '../api/hooks'
 import type { RosterEntry } from '../api/hooks'
 
 type StatusFilter = 'all' | RosterEntry['status']
+type RosterSortKey = 'default' | 'name_asc' | 'name_desc' | 'id_asc' | 'status'
 
 const STATUS_STYLE: Record<RosterEntry['status'], string> = {
   active: 'bg-green-100 text-green-800',
@@ -34,6 +35,7 @@ function displayName(entry: RosterEntry): string {
 export default function RosterTable({ courseId }: { courseId: string }) {
   const { data: roster, isLoading, isError } = useRoster(courseId)
   const [filter, setFilter] = useState<StatusFilter>('all')
+  const [sortBy, setSortBy] = useState<RosterSortKey>('default')
   const [search, setSearch] = useState('')
 
   const counts = useMemo(() => {
@@ -52,7 +54,7 @@ export default function RosterTable({ courseId }: { courseId: string }) {
 
   const rows = useMemo(() => {
     const term = search.trim().toLowerCase()
-    return (roster ?? [])
+    const filtered = (roster ?? [])
       .filter((e) => filter === 'all' || e.status === filter)
       .filter((e) => {
         if (!term) return true
@@ -61,7 +63,14 @@ export default function RosterTable({ courseId }: { courseId: string }) {
           .toLowerCase()
         return haystack.includes(term)
       })
-  }, [roster, filter, search])
+    if (sortBy === 'default') return filtered
+    return [...filtered].sort((a, b) => {
+      if (sortBy === 'name_asc') return displayName(a).localeCompare(displayName(b))
+      if (sortBy === 'name_desc') return displayName(b).localeCompare(displayName(a))
+      if (sortBy === 'id_asc') return (a.pid || '').localeCompare(b.pid || '')
+      return a.status.localeCompare(b.status) || displayName(a).localeCompare(displayName(b))
+    })
+  }, [roster, filter, search, sortBy])
 
   if (isLoading) {
     return (
@@ -111,13 +120,29 @@ export default function RosterTable({ courseId }: { courseId: string }) {
             </button>
           ))}
         </div>
-        <input
-          value={search}
-          onChange={(e) => { setSearch(e.target.value) }}
-          placeholder="Search name, PID or email"
-          aria-label="Search roster"
-          className="w-64 rounded-md border border-gray-300 px-3 py-1.5 text-sm focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500"
-        />
+        <div className="flex flex-wrap items-center gap-2">
+          <select
+            aria-label="Sort roster"
+            value={sortBy}
+            onChange={(e) => {
+              setSortBy(e.target.value as RosterSortKey)
+            }}
+            className="rounded-md border border-gray-300 bg-white px-2.5 py-1.5 text-sm text-gray-700"
+          >
+            <option value="default">Sort: Default</option>
+            <option value="name_asc">Sort: Name (A-Z)</option>
+            <option value="name_desc">Sort: Name (Z-A)</option>
+            <option value="id_asc">Sort: ID (TSN/PID)</option>
+            <option value="status">Sort: Status</option>
+          </select>
+          <input
+            value={search}
+            onChange={(e) => { setSearch(e.target.value) }}
+            placeholder="Search name, TSN/PID or email"
+            aria-label="Search roster"
+            className="w-64 rounded-md border border-gray-300 px-3 py-1.5 text-sm focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500"
+          />
+        </div>
       </div>
 
       {rows.length === 0 ? (
