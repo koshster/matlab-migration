@@ -266,6 +266,7 @@ const adminKeys = {
   course: (id: string) => ['admin', 'course', id] as const,
   roster: (id: string) => ['admin', 'course', id, 'roster'] as const,
   staff: (id: string) => ['admin', 'course', id, 'staff'] as const,
+  courseGradebook: (id: string) => ['admin', 'course', id, 'gradebook'] as const,
   gradebook: (id: string) => ['admin', 'assignment', id, 'gradebook'] as const,
   analytics: (id: string) => ['admin', 'assignment', id, 'analytics'] as const,
   studentDetail: (assignmentId: string, studentId: string) =>
@@ -273,6 +274,7 @@ const adminKeys = {
 }
 
 type GradebookResponse = components['schemas']['GradebookResponse']
+type CourseGradebookResponse = components['schemas']['CourseGradebookResponse']
 type AssignmentAnalytics = components['schemas']['AssignmentAnalytics']
 
 export interface StudentSubmissionAttempt {
@@ -362,12 +364,24 @@ export interface StudentAccommodationResponse {
   effectiveDueAt: string | null
 }
 
-export type { GradebookResponse, AssignmentAnalytics }
+export type {
+  GradebookResponse,
+  CourseGradebookResponse,
+  AssignmentAnalytics,
+}
 
 /**
  * Both of these are live views, not post-mortems -- the server does not gate
  * them on the assignment being closed, so staff can watch progress.
  */
+export function useCourseGradebook(courseId: string) {
+  return useQuery<CourseGradebookResponse, ApiError>({
+    queryKey: adminKeys.courseGradebook(courseId),
+    queryFn: () => apiFetch(`/api/v1/admin/courses/${courseId}/gradebook`),
+    enabled: !!courseId,
+  })
+}
+
 export function useGradebook(assignmentId: string) {
   return useQuery<GradebookResponse, ApiError>({
     queryKey: adminKeys.gradebook(assignmentId),

@@ -407,3 +407,34 @@ async def test_instructor_without_a_role_on_the_course_gets_404(
 
     resp = await client.get(f"/api/v1/admin/assignments/{holder.assignment_id}/gradebook")
     assert resp.status_code == 404
+
+
+@pytest.mark.asyncio
+async def test_course_gradebook_endpoint_returns_scores_and_rejects_outsider(
+    ctx: tuple[AsyncClient, Ctx, AsyncSession],
+) -> None:
+    client, holder, session = ctx
+    row = await session.execute(
+        Assignment.__table__.select().where(Assignment.id == holder.assignment_id)
+    )
+    assignment_row = row.first()
+    assert assignment_row is not None
+    course_id = assignment_row.course_id
+
+    ok = await client.get(f"/api/v1/admin/courses/{course_id}/gradebook")
+    assert ok.status_code == 200
+    payload = ok.json()
+    assert payload["courseId"] == str(course_id)
+    assert len(payload["assignments"]) == 1
+    assert payload["assignments"][0]["id"] == str(holder.assignment_id)
+    assert len(payload["rows"]) >= 1
+
+    stranger_id = uuid.uuid4()
+    session.add(
+        Instructor(id=stranger_id, email="stranger2@ucsd.edu", password_hash="h", name="Stranger 2")
+    )
+    await session.commit()
+    app.dependency_overrides[get_current_instructor_id] = lambda: stranger_id
+
+    denied = await client.get(f"/api/v1/admin/courses/{course_id}/gradebook")
+    assert denied.status_code == 404

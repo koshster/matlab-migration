@@ -33,6 +33,7 @@ from app.api.v1.assignments import (
 from app.db.models import (
     Assignment,
     AssignmentProblem,
+    Course,
     Instructor,
     RosterEntry,
     Student,
@@ -143,6 +144,157 @@ def _display_name(entry: RosterEntry, student: Student | None) -> str:
         return f"{student.first_name} {student.last_name}".strip()
     parts = [p for p in (entry.first_name, entry.last_name) if p]
     return " ".join(parts) if parts else (entry.email or "Unknown")
+
+
+def _compute_sa_earned(
+    problems: list[AssignmentProblem],
+    gradeable: dict[uuid.UUID, bool],
+    sa: StudentAssignment | None,
+    agg: dict[tuple[uuid.UUID, uuid.UUID], Any],
+) -> float:
+    """Compute earned points for one StudentAssignment, honoring per-problem and total overrides."""
+    if sa is not None and sa.score_override is not None:
+        return float(sa.score_override)
+    prob_overrides = (sa.problem_overrides or {}) if sa is not None else {}
+    earned = 0.0
+    for ap in problems:
+        override_pts = prob_overrides.get(str(ap.id))
+        if override_pts is not None:
+            earned += float(override_pts)
+            continue
+        if sa is None or not gradeable[ap.id]:
+            continue
+        record = agg.get((sa.id, ap.id))
+        if record is not None and bool(record.passed):
+            earned += float(ap.points)
+    return earned
+
+
+@router.get(
+    "/courses/{course_id}/gradebook",
+    summary="Multi-assignment gradebook summary for Canvas CSV merge/export",
+)
+async def get_course_gradebook(
+    course_id: uuid.UUID,
+    instructor: Instructor = Depends(require_instructor),
+    db: AsyncSession = Depends(get_db),
+) -> dict[str, Any]:
+    """Return all assignments and per-student final/overridden scores for one course."""
+    course_row = await db.execute(select(Course).where(Course.id == course_id))
+    if course_row.scalar_one_or_none() is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Course not found")
+    await assert_course_role(db, course_id, instructor, minimum="reader")
+
+    assignments = list(
+        (
+            await db.execute(
+                select(Assignment)
+                .where(Assignment.course_id == course_id)
+                .options(selectinload(Assignment.problems), selectinload(Assignment.targets))
+                .order_by(Assignment.created_at.asc())
+            )
+        )
+        .scalars()
+        .all()
+    )
+
+    roster_rows = (
+        await db.execute(
+            select(RosterEntry, Student)
+            .outerjoin(Student, Student.id == RosterEntry.student_id)
+            .where(
+                RosterEntry.course_id == course_id,
+                RosterEntry.status != "dropped",
+            )
+            .order_by(RosterEntry.last_name, RosterEntry.first_name)
+        )
+    ).all()
+
+    assignment_ids = [a.id for a in assignments]
+    sa_by_key: dict[tuple[uuid.UUID, uuid.UUID], StudentAssignment] = {}
+    agg: dict[tuple[uuid.UUID, uuid.UUID], Any] = {}
+
+    if assignment_ids:
+        sa_rows = (
+            (
+                await db.execute(
+                    select(StudentAssignment).where(
+                        StudentAssignment.assignment_id.in_(assignment_ids)
+                    )
+                )
+            )
+            .scalars()
+            .all()
+        )
+        sa_by_key = {(sa.assignment_id, sa.student_id): sa for sa in sa_rows}
+        sa_ids = [sa.id for sa in sa_rows]
+        if sa_ids:
+            agg_rows = (
+                await db.execute(
+                    select(
+                        Submission.student_assignment_id,
+                        Submission.assignment_problem_id,
+                        func.max(case((Submission.is_passed, 1), else_=0)).label("passed"),
+                    )
+                    .where(Submission.student_assignment_id.in_(sa_ids))
+                    .group_by(Submission.student_assignment_id, Submission.assignment_problem_id)
+                )
+            ).all()
+            agg = {(r.student_assignment_id, r.assignment_problem_id): r for r in agg_rows}
+
+    assignments_meta: list[dict[str, Any]] = []
+    assignment_calc: list[
+        tuple[Assignment, list[AssignmentProblem], dict[uuid.UUID, bool], set[uuid.UUID] | None]
+    ] = []
+    for a in assignments:
+        probs = sorted(a.problems, key=lambda p: p.order_index)
+        gradeable = {ap.id: is_gradeable(ap.problem_type) for ap in probs}
+        total_pts = sum(float(ap.points) for ap in probs if gradeable[ap.id])
+        targets = {t.roster_entry_id for t in a.targets} if a.audience == "selected" else None
+        assignments_meta.append(
+            {
+                "id": str(a.id),
+                "slug": a.slug,
+                "title": a.title,
+                "totalPoints": total_pts,
+                "isPublished": a.is_published,
+                "dueAt": isoformat_utc(a.due_at),
+            }
+        )
+        assignment_calc.append((a, probs, gradeable, targets))
+
+    out_rows: list[dict[str, Any]] = []
+    for entry, student in roster_rows:
+        scores: dict[str, float | None] = {}
+        for a, probs, gradeable, targets in assignment_calc:
+            if targets is not None and entry.id not in targets:
+                scores[str(a.id)] = None
+                continue
+            sa = sa_by_key.get((a.id, student.id)) if student is not None else None
+            if sa is None:
+                scores[str(a.id)] = None
+                continue
+            state = compute_access(a, sa)
+            if state.closed or sa.score_override is not None:
+                scores[str(a.id)] = round(_compute_sa_earned(probs, gradeable, sa, agg), 4)
+            else:
+                scores[str(a.id)] = None
+
+        out_rows.append(
+            {
+                "studentId": str(student.id) if student else None,
+                "displayName": _display_name(entry, student),
+                "externalId": entry.pid or "",
+                "email": entry.email,
+                "scores": scores,
+            }
+        )
+
+    return {
+        "courseId": str(course_id),
+        "assignments": assignments_meta,
+        "rows": out_rows,
+    }
 
 
 @router.get(

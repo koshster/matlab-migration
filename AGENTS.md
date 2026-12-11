@@ -54,7 +54,7 @@ The backend is built with FastAPI, SQLAlchemy 2.0 (Async), and NumPy/SciPy under
   * Role hierarchy: `owner` > `instructor` > `ta` > `reader`.
   * All admin course and assignment endpoints check membership via `assert_course_role`.
   * Unauthorized instructors receive `404 Not Found` (rather than 403) to prevent course ID enumeration.
-  * Staff (`reader`+) can inspect a student's seeded problem replay, reference answers, and attempt history via `GET /api/v1/admin/assignments/{assignment_id}/students/{student_id}`.
+  * Staff (`reader`+) can inspect a student's seeded problem replay, reference answers, and attempt history via `GET /api/v1/admin/assignments/{assignment_id}/students/{student_id}` and export course-wide gradebooks via `GET /api/v1/admin/courses/{course_id}/gradebook`.
   * Staff (`ta`+) can grant deadline extensions (`dueAtOverride`), extra attempts (`extraAttempts`), whole-assignment score overrides (`scoreOverride`, validated with `allow_inf_nan=False` and `0 <= score <= 10000`), and per-question score overrides (`problemOverrides`) via `PATCH /api/v1/admin/assignments/{assignment_id}/students/{student_id}`, reset/reassign a student's attempt via `DELETE /api/v1/admin/assignments/{assignment_id}/students/{student_id}/attempt`, and instructors+ can delete assignments via `DELETE /api/v1/admin/assignments/{assignment_id}`.
 * **Student Assignment Visibility & Access**:
   * Student dashboard listings (`GET /api/v1/student/assignments`) and direct assignment routes (`/api/v1/assignments/{slug}/...`) require `is_published=True`, active `RosterEntry`/`CourseEnrollment`, and `AssignmentTarget` membership when `audience == "selected"`.
@@ -116,7 +116,7 @@ backend/
 │   │   └── truss/                    # 2D Truss generator, geometry, supports, loads, solver
 │   └── scripts/                      # Management scripts
 │       └── seed.py                   # Database seeder (instructor, courses, roster, demo student)
-├── tests/                            # Automated test suite (344 unit & integration tests)
+├── tests/                            # Automated test suite (345 unit & integration tests)
 │   ├── test_accommodations_and_replay.py # Replay, accommodations, score overrides & RBAC tests
 │   ├── test_beam.py                  # Unit & API tests for 2D beam modes & V/M diagrams
 │   ├── test_google_auth.py           # Student @ucsd.edu Google Sign-In & roster-linking tests

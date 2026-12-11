@@ -789,6 +789,28 @@ paths:
         "404":
           description: No such assignment or problem index
 
+  /api/v1/admin/courses/{courseId}/gradebook:
+    get:
+      operationId: getCourseGradebook
+      summary: Multi-assignment gradebook summary for a course
+      tags: [admin-grades]
+      parameters:
+        - name: courseId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "200":
+          description: Course gradebook
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CourseGradebookResponse"
+        "404":
+          description: No such course
+
   /api/v1/admin/assignments/{assignmentId}/gradebook:
     get:
       operationId: getAssignmentGradebook
@@ -1518,6 +1540,63 @@ components:
               items:
                 type: string
                 format: uuid
+
+    CourseGradebookAssignment:
+      type: object
+      required: [id, slug, title, totalPoints, isPublished, dueAt]
+      properties:
+        id:
+          type: string
+          format: uuid
+        slug:
+          type: string
+        title:
+          type: string
+        totalPoints:
+          type: number
+        isPublished:
+          type: boolean
+        dueAt:
+          type: string
+          format: date-time
+          nullable: true
+
+    CourseGradebookRow:
+      type: object
+      required: [studentId, displayName, externalId, email, scores]
+      properties:
+        studentId:
+          type: string
+          format: uuid
+          nullable: true
+        displayName:
+          type: string
+        externalId:
+          type: string
+        email:
+          type: string
+          nullable: true
+        scores:
+          type: object
+          additionalProperties:
+            type: number
+            nullable: true
+
+    CourseGradebookResponse:
+      type: object
+      required: [courseId, assignments, rows]
+      properties:
+        courseId:
+          type: string
+          format: uuid
+        assignments:
+          type: array
+          items:
+            $ref: "#/components/schemas/CourseGradebookAssignment"
+        rows:
+          type: array
+          items:
+            $ref: "#/components/schemas/CourseGradebookRow"
 
     GradebookResponse:
       type: object

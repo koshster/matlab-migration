@@ -115,6 +115,16 @@ export function parseRosterCsv(input: string): ParsedRoster {
     if (!line) return
 
     const cells = splitRow(line)
+    const firstCellLower = (cells[0] ?? '').trim().toLowerCase()
+
+    // Skip Canvas gradebook metadata / synthetic test-student rows cleanly.
+    if (
+      firstCellLower === 'points possible' ||
+      firstCellLower === 'student, test' ||
+      firstCellLower === 'test student'
+    ) {
+      return
+    }
 
     // Detect a header row, but only on the first non-blank line.
     if (columns === null) {

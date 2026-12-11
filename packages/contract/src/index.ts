@@ -551,6 +551,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/admin/courses/{courseId}/gradebook": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Multi-assignment gradebook summary for a course */
+        get: operations["getCourseGradebook"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/admin/assignments/{assignmentId}/gradebook": {
         parameters: {
             query?: never;
@@ -881,6 +898,32 @@ export interface components {
             problems: components["schemas"]["AdminProblemSlot"][];
             /** @description Roster-entry ids; only meaningful when audience is `selected` */
             targetEntryIds: string[];
+        };
+        CourseGradebookAssignment: {
+            /** Format: uuid */
+            id: string;
+            slug: string;
+            title: string;
+            totalPoints: number;
+            isPublished: boolean;
+            /** Format: date-time */
+            dueAt: string | null;
+        };
+        CourseGradebookRow: {
+            /** Format: uuid */
+            studentId: string | null;
+            displayName: string;
+            externalId: string;
+            email: string | null;
+            scores: {
+                [key: string]: number | null;
+            };
+        };
+        CourseGradebookResponse: {
+            /** Format: uuid */
+            courseId: string;
+            assignments: components["schemas"]["CourseGradebookAssignment"][];
+            rows: components["schemas"]["CourseGradebookRow"][];
         };
         GradebookResponse: {
             /** Format: uuid */
@@ -2538,6 +2581,35 @@ export interface operations {
                 };
             };
             /** @description No such assignment or problem index */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    getCourseGradebook: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                courseId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Course gradebook */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CourseGradebookResponse"];
+                };
+            };
+            /** @description No such course */
             404: {
                 headers: {
                     [name: string]: unknown;
