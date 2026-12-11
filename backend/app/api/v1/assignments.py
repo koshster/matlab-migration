@@ -521,7 +521,11 @@ async def get_problem(
         "answerSchema": answer_schema,
         "savedAnswers": saved_answers,
         "attemptCount": len(subs),
-        "maxAttempts": assignment.max_attempts,
+        "maxAttempts": (
+            assignment.max_attempts + (sa.extra_attempts or 0)
+            if assignment.max_attempts is not None
+            else None
+        ),
         "locked": access != "editable",
         "lockReason": lock_reason_for_problem(state, access),
         "correctAnswers": correct_answers,
@@ -608,7 +612,12 @@ async def check_answers(
         total_items = len(per_field)
         item_label = "fields"
 
-    if assignment.max_attempts is not None and len(existing_subs) >= assignment.max_attempts:
+    effective_max_attempts = (
+        assignment.max_attempts + (sa.extra_attempts or 0)
+        if assignment.max_attempts is not None
+        else None
+    )
+    if effective_max_attempts is not None and len(existing_subs) >= effective_max_attempts:
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="You have exceeded the maximum number of attempts.",

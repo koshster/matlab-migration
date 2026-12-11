@@ -148,6 +148,12 @@ class StudentAssignment(Base):
     # two would report a submission that did not happen.
     finalized_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     final_score: Mapped[float | None] = mapped_column(Float, nullable=True)
+    due_at_override: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    extra_attempts: Mapped[int] = mapped_column(
+        Integer, default=0, server_default="0", nullable=False
+    )
+    score_override: Mapped[float | None] = mapped_column(Float, nullable=True)
+    override_reason: Mapped[str | None] = mapped_column(String(512), nullable=True)
 
     # Relationships
     student: Mapped["Student"] = relationship(back_populates="student_assignments")

@@ -6,6 +6,7 @@ import {
   useResetStudentAttempt,
 } from '../api/hooks'
 import StatusBadge from '../components/StatusBadge'
+import StudentSubmissionModal from './StudentSubmissionModal'
 import { buildCanvasCsv } from './gradebookExport'
 
 /**
@@ -54,6 +55,7 @@ export default function GradesTab({ courseId }: { courseId: string }) {
   const [selectedId, setSelectedId] = useState<string>('')
   const [filter, setFilter] = useState<Filter>('all')
   const [search, setSearch] = useState('')
+  const [selectedStudent, setSelectedStudent] = useState<{ id: string; name: string } | null>(null)
 
   const assignmentId = selectedId || (assignments?.[0]?.id ?? '')
   const { data: gradebook, isLoading: loadingBook } = useGradebook(assignmentId)
@@ -276,8 +278,36 @@ export default function GradesTab({ courseId }: { courseId: string }) {
               {rows.map((row) => (
                 <tr key={row.externalId || row.displayName}>
                   <td className="px-4 py-2 text-sm">
-                    <span className="font-medium text-gray-900">{row.displayName}</span>
+                    {row.studentId ? (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setSelectedStudent({ id: row.studentId, name: row.displayName })
+                        }}
+                        className="font-medium text-blue-700 hover:underline text-left"
+                      >
+                        {row.displayName}
+                      </button>
+                    ) : (
+                      <span className="font-medium text-gray-900">{row.displayName}</span>
+                    )}
                     <span className="ml-2 text-xs text-gray-400">{row.externalId}</span>
+                    {(row.dueAtOverride || (row.extraAttempts ?? 0) > 0) && (
+                      <span
+                        className="ml-2 inline-flex items-center rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-medium text-amber-800"
+                        title={row.overrideReason ?? 'Deadline or attempt accommodation'}
+                      >
+                        Extended
+                      </span>
+                    )}
+                    {row.scoreOverride !== null && row.scoreOverride !== undefined && (
+                      <span
+                        className="ml-1.5 inline-flex items-center rounded-full bg-purple-100 px-2 py-0.5 text-[10px] font-medium text-purple-800"
+                        title={row.overrideReason ?? 'Manual score override'}
+                      >
+                        Overridden
+                      </span>
+                    )}
                   </td>
                   <td className="px-4 py-2">
                     <StatusBadge status={row.status} />
@@ -339,6 +369,18 @@ export default function GradesTab({ courseId }: { courseId: string }) {
             </tbody>
           </table>
         </div>
+      )}
+
+      {selectedStudent && (
+        <StudentSubmissionModal
+          assignmentId={assignmentId}
+          studentId={selectedStudent.id}
+          studentName={selectedStudent.name}
+          totalPoints={total}
+          onClose={() => {
+            setSelectedStudent(null)
+          }}
+        />
       )}
     </div>
   )

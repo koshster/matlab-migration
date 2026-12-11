@@ -107,4 +107,153 @@ describe('instructor grades tab', () => {
     // Problem 2: one of two students who attempted it got it right.
     expect(screen.getByText('50% of 2')).toBeInTheDocument()
   })
+
+  it('opens student submission modal on name click and saves overrides', async () => {
+    let patchBody: Record<string, unknown> | null = null
+    server.use(
+      http.get(
+        'http://localhost:8000/api/v1/admin/assignments/:assignmentId/students/:studentId',
+        ({ params }) =>
+          HttpResponse.json({
+            assignmentId: params['assignmentId'],
+            student: {
+              id: params['studentId'],
+              name: 'Alice Chen',
+              email: 'alice@ucsd.edu',
+              pid: 'A11111111',
+            },
+            started: true,
+            seed: 42,
+            startedAt: '2026-10-01T10:00:00+00:00',
+            submittedAt: '2026-10-01T11:00:00+00:00',
+            finalizedAt: '2026-10-01T11:00:00+00:00',
+            finalScore: 3,
+            dueAtOverride: null,
+            extraAttempts: 0,
+            scoreOverride: null,
+            overrideReason: null,
+            assignmentMaxAttempts: 3,
+            effectiveMaxAttempts: 3,
+            effectiveDueAt: null,
+            problems: [
+              {
+                problemId: 'p1',
+                index: 1,
+                problemType: 'rigid_body',
+                points: 3,
+                isPassed: true,
+                bestNetScore: 3,
+                attemptCount: 1,
+                attempts: [
+                  {
+                    id: 'sub1',
+                    attemptNumber: 1,
+                    answers: { reaction_Ay: 10 },
+                    rawScore: 3,
+                    netScore: 3,
+                    isPassed: true,
+                    fieldVerdicts: { reaction_Ay: true },
+                    submittedAt: '2026-10-01T10:30:00+00:00',
+                  },
+                ],
+                prompt: { title: 'Beam Reactions', body: 'Find Ay.', notes: [] },
+                geometry: null,
+                answerSchema: {
+                  groups: [
+                    {
+                      id: 'g1',
+                      label: 'Reactions',
+                      fields: [{ key: 'reaction_Ay', label: 'Ay', unit: 'kN' }],
+                    },
+                  ],
+                },
+                correctAnswers: { reaction_Ay: 10 },
+                latestAnswers: { reaction_Ay: 10 },
+                latestVerdicts: { reaction_Ay: true },
+              },
+            ],
+          }),
+      ),
+      http.patch(
+        'http://localhost:8000/api/v1/admin/assignments/:assignmentId/students/:studentId',
+        async ({ request, params }) => {
+          patchBody = (await request.json()) as Record<string, unknown>
+          return HttpResponse.json({
+            assignmentId: params['assignmentId'],
+            studentId: params['studentId'],
+            dueAtOverride: null,
+            extraAttempts: 2,
+            scoreOverride: 2.5,
+            overrideReason: 'Partial credit',
+            effectiveMaxAttempts: 5,
+            effectiveDueAt: null,
+          })
+        },
+      ),
+    )
+
+    const user = await openGradesTab()
+    await user.click(await screen.findByRole('button', { name: 'Alice Chen' }))
+
+    const dialog = await screen.findByRole('dialog', {
+      name: /submission details for alice chen/i,
+    })
+    expect(within(dialog).getByText(/problem 1: beam reactions/i)).toBeInTheDocument()
+    expect(within(dialog).getByText(/attempt history \(1\)/i)).toBeInTheDocument()
+
+    const extraInput = within(dialog).getByLabelText(/extra attempts/i)
+    await user.clear(extraInput)
+    await user.type(extraInput, '2')
+
+    const scoreInput = within(dialog).getByLabelText(/score override/i)
+    await user.type(scoreInput, '2.5')
+
+    const reasonInput = within(dialog).getByLabelText(/override \/ accommodation note/i)
+    await user.type(reasonInput, 'Partial credit')
+
+    await user.click(within(dialog).getByRole('button', { name: /save overrides/i }))
+
+    expect(
+      await within(dialog).findByText(/saved accommodations and overrides/i),
+    ).toBeInTheDocument()
+    expect(patchBody).toMatchObject({
+      extraAttempts: 2,
+      scoreOverride: 2.5,
+      overrideReason: 'Partial credit',
+    })
+  })
+
+  it('displays Extended and Overridden badges when accommodations are set', async () => {
+    server.use(
+      http.get('http://localhost:8000/api/v1/admin/assignments/:assignmentId/gradebook', () =>
+        HttpResponse.json({
+          assignmentId: 'a1',
+          problems: [{ index: 1, problemType: 'truss', points: 3, gradeable: true }],
+          rows: [
+            {
+              studentId: 's-ext',
+              displayName: 'Grace Hopper',
+              externalId: 'A99999999',
+              status: 'submitted',
+              earned: 2.5,
+              total: 3,
+              submittedAt: '2026-10-01T10:00:00+00:00',
+              lastActivityAt: '2026-10-01T10:00:00+00:00',
+              dueAtOverride: '2026-10-05T10:00:00+00:00',
+              extraAttempts: 1,
+              scoreOverride: 2.5,
+              overrideReason: 'OSD',
+              problems: [{ index: 1, status: 'correct', attemptCount: 1 }],
+            },
+          ],
+        }),
+      ),
+    )
+
+    await openGradesTab()
+    const row = (await screen.findByText('Grace Hopper')).closest('tr')
+    if (!row) throw new Error('expected Grace Hopper row')
+    expect(within(row).getByText('Extended')).toBeInTheDocument()
+    expect(within(row).getByText('Overridden')).toBeInTheDocument()
+  })
 })

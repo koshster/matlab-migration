@@ -236,10 +236,95 @@ const adminKeys = {
   staff: (id: string) => ['admin', 'course', id, 'staff'] as const,
   gradebook: (id: string) => ['admin', 'assignment', id, 'gradebook'] as const,
   analytics: (id: string) => ['admin', 'assignment', id, 'analytics'] as const,
+  studentDetail: (assignmentId: string, studentId: string) =>
+    ['admin', 'assignment', assignmentId, 'student', studentId] as const,
 }
 
 type GradebookResponse = components['schemas']['GradebookResponse']
 type AssignmentAnalytics = components['schemas']['AssignmentAnalytics']
+
+export interface StudentSubmissionAttempt {
+  id: string
+  attemptNumber: number
+  answers: Record<string, string | number>
+  rawScore: number
+  netScore: number
+  isPassed: boolean
+  fieldVerdicts: Record<string, boolean>
+  submittedAt: string | null
+}
+
+export interface StudentSubmissionProblem {
+  problemId: string
+  index: number
+  problemType: string
+  points: number
+  isPassed: boolean
+  bestNetScore: number
+  attemptCount: number
+  attempts: StudentSubmissionAttempt[]
+  prompt: { title: string; body: string; notes: string[] }
+  geometry: Record<string, unknown> | null
+  answerSchema: {
+    groups: {
+      id: string
+      label: string
+      fields: {
+        key: string
+        label: string
+        unit?: string
+        type?: string
+        decimals?: number | null
+        options?: string[]
+      }[]
+    }[]
+  }
+  correctAnswers: Record<string, string | number> | null
+  latestAnswers: Record<string, string | number>
+  latestVerdicts: Record<string, boolean>
+}
+
+export interface StudentSubmissionDetail {
+  assignmentId: string
+  student: {
+    id: string
+    name: string
+    email: string
+    pid: string
+  }
+  started: boolean
+  seed: number | null
+  startedAt: string | null
+  submittedAt: string | null
+  finalizedAt: string | null
+  finalScore: number | null
+  dueAtOverride: string | null
+  extraAttempts: number
+  scoreOverride: number | null
+  overrideReason: string | null
+  assignmentMaxAttempts: number | null
+  effectiveMaxAttempts: number | null
+  effectiveDueAt: string | null
+  problems: StudentSubmissionProblem[]
+}
+
+export interface StudentAccommodationUpdate {
+  dueAtOverride?: string | null
+  extraAttempts?: number
+  scoreOverride?: number | null
+  overrideReason?: string | null
+}
+
+export interface StudentAccommodationResponse {
+  assignmentId: string
+  studentId: string
+  dueAtOverride: string | null
+  extraAttempts: number
+  scoreOverride: number | null
+  overrideReason: string | null
+  effectiveMaxAttempts: number | null
+  effectiveDueAt: string | null
+}
 
 export type { GradebookResponse, AssignmentAnalytics }
 
@@ -270,9 +355,35 @@ export function useResetStudentAttempt(assignmentId: string) {
       apiFetch(`/api/v1/admin/assignments/${assignmentId}/students/${studentId}/attempt`, {
         method: 'DELETE',
       }),
+    onSuccess: (_data, studentId) => {
+      void qc.invalidateQueries({ queryKey: adminKeys.gradebook(assignmentId) })
+      void qc.invalidateQueries({ queryKey: adminKeys.analytics(assignmentId) })
+      void qc.invalidateQueries({ queryKey: adminKeys.studentDetail(assignmentId, studentId) })
+    },
+  })
+}
+
+export function useStudentSubmissionDetail(assignmentId: string, studentId: string | null) {
+  return useQuery<StudentSubmissionDetail, ApiError>({
+    queryKey: adminKeys.studentDetail(assignmentId, studentId ?? ''),
+    queryFn: () =>
+      apiFetch(`/api/v1/admin/assignments/${assignmentId}/students/${studentId ?? ''}`),
+    enabled: !!assignmentId && !!studentId,
+  })
+}
+
+export function useUpdateStudentAccommodations(assignmentId: string, studentId: string) {
+  const qc = useQueryClient()
+  return useMutation<StudentAccommodationResponse, ApiError, StudentAccommodationUpdate>({
+    mutationFn: (body) =>
+      apiFetch(`/api/v1/admin/assignments/${assignmentId}/students/${studentId}`, {
+        method: 'PATCH',
+        body: JSON.stringify(body),
+      }),
     onSuccess: () => {
       void qc.invalidateQueries({ queryKey: adminKeys.gradebook(assignmentId) })
       void qc.invalidateQueries({ queryKey: adminKeys.analytics(assignmentId) })
+      void qc.invalidateQueries({ queryKey: adminKeys.studentDetail(assignmentId, studentId) })
     },
   })
 }
