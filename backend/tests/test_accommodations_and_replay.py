@@ -288,3 +288,22 @@ async def test_ta_can_grant_accommodations_and_score_override_while_reader_forbi
     )
     assert cleared.status_code == 200
     assert cleared.json()["scoreOverride"] is None
+
+
+@pytest.mark.asyncio
+async def test_non_finite_or_out_of_range_score_override_rejected(
+    accom_ctx: tuple[AsyncClient, AccomCtx, AsyncSession],
+) -> None:
+    client, ctx, _ = accom_ctx
+    ctx.current_instructor_id = ctx.ta_id
+
+    for bad_value in ("Infinity", "NaN", -1.0, 10001.0):
+        resp = await client.patch(
+            f"/api/v1/admin/assignments/{ctx.assignment_id}/students/{ctx.student_id}",
+            json={"scoreOverride": bad_value},
+        )
+        assert resp.status_code == 422
+
+    # Gradebook remains serializable after rejected requests.
+    gb = await client.get(f"/api/v1/admin/assignments/{ctx.assignment_id}/gradebook")
+    assert gb.status_code == 200

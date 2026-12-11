@@ -540,6 +540,24 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/admin/assignments/{assignmentId}/students/{studentId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Inspect a student's generated problems, attempts, and accommodations */
+        get: operations["getStudentSubmissionDetail"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Update a student's deadline extension, extra attempts, or score override */
+        patch: operations["updateStudentAccommodations"];
+        trace?: never;
+    };
     "/api/v1/admin/courses/{courseId}/staff": {
         parameters: {
             query?: never;
@@ -846,6 +864,59 @@ export interface components {
             /** @enum {string} */
             status: "no_attempt" | "incorrect" | "correct";
             attemptCount: number;
+        };
+        StudentAccommodationUpdate: {
+            /** Format: date-time */
+            dueAtOverride?: string | null;
+            extraAttempts?: number | null;
+            scoreOverride?: number | null;
+            overrideReason?: string | null;
+        };
+        StudentAccommodationResponse: {
+            /** Format: uuid */
+            assignmentId: string;
+            /** Format: uuid */
+            studentId: string;
+            /** Format: date-time */
+            dueAtOverride: string | null;
+            extraAttempts: number;
+            scoreOverride: number | null;
+            overrideReason: string | null;
+            effectiveMaxAttempts: number | null;
+            /** Format: date-time */
+            effectiveDueAt: string | null;
+        };
+        StudentSubmissionDetail: {
+            /** Format: uuid */
+            assignmentId: string;
+            student: {
+                /** Format: uuid */
+                id: string;
+                name: string;
+                email: string | null;
+                pid: string;
+            };
+            started: boolean;
+            seed: number | null;
+            /** Format: date-time */
+            startedAt: string | null;
+            /** Format: date-time */
+            submittedAt: string | null;
+            /** Format: date-time */
+            finalizedAt: string | null;
+            finalScore: number | null;
+            /** Format: date-time */
+            dueAtOverride: string | null;
+            extraAttempts: number;
+            scoreOverride: number | null;
+            overrideReason: string | null;
+            assignmentMaxAttempts: number | null;
+            effectiveMaxAttempts: number | null;
+            /** Format: date-time */
+            effectiveDueAt: string | null;
+            problems: {
+                [key: string]: unknown;
+            }[];
         };
         AssignmentAnalytics: {
             /** Format: uuid */
@@ -2343,6 +2414,79 @@ export interface operations {
                 };
             };
             /** @description No such assignment */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    getStudentSubmissionDetail: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Internal assignment UUID */
+                assignmentId: components["parameters"]["assignmentId"];
+                studentId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Student submission detail */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StudentSubmissionDetail"];
+                };
+            };
+            /** @description Assignment or student not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    updateStudentAccommodations: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Internal assignment UUID */
+                assignmentId: components["parameters"]["assignmentId"];
+                studentId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["StudentAccommodationUpdate"];
+            };
+        };
+        responses: {
+            /** @description Updated accommodation state */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StudentAccommodationResponse"];
+                };
+            };
+            /** @description TA or higher course role required */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Assignment or student not found */
             404: {
                 headers: {
                     [name: string]: unknown;

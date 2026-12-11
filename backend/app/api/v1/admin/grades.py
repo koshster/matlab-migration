@@ -363,7 +363,7 @@ class StudentAccommodationUpdate(BaseModel):
 
     dueAtOverride: datetime | None = None
     extraAttempts: int | None = Field(default=None, ge=0, le=100)
-    scoreOverride: float | None = Field(default=None, ge=0.0)
+    scoreOverride: float | None = Field(default=None, ge=0.0, le=10000.0, allow_inf_nan=False)
     overrideReason: str | None = Field(default=None, max_length=512)
 
 

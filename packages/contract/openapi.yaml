@@ -770,6 +770,58 @@ paths:
         "404":
           description: No such assignment
 
+  /api/v1/admin/assignments/{assignmentId}/students/{studentId}:
+    get:
+      operationId: getStudentSubmissionDetail
+      summary: Inspect a student's generated problems, attempts, and accommodations
+      tags: [admin-grades]
+      parameters:
+        - $ref: "#/components/parameters/assignmentId"
+        - name: studentId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "200":
+          description: Student submission detail
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/StudentSubmissionDetail"
+        "404":
+          description: Assignment or student not found
+    patch:
+      operationId: updateStudentAccommodations
+      summary: Update a student's deadline extension, extra attempts, or score override
+      tags: [admin-grades]
+      parameters:
+        - $ref: "#/components/parameters/assignmentId"
+        - name: studentId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/StudentAccommodationUpdate"
+      responses:
+        "200":
+          description: Updated accommodation state
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/StudentAccommodationResponse"
+        "403":
+          description: TA or higher course role required
+        "404":
+          description: Assignment or student not found
+
   # ---------------------------------------------------------------------------
   # Admin — course staff
   # ---------------------------------------------------------------------------
@@ -1467,6 +1519,133 @@ components:
           enum: [no_attempt, incorrect, correct]
         attemptCount:
           type: integer
+
+    StudentAccommodationUpdate:
+      type: object
+      properties:
+        dueAtOverride:
+          type: string
+          format: date-time
+          nullable: true
+        extraAttempts:
+          type: integer
+          minimum: 0
+          maximum: 100
+          nullable: true
+        scoreOverride:
+          type: number
+          minimum: 0
+          maximum: 10000
+          nullable: true
+        overrideReason:
+          type: string
+          maxLength: 512
+          nullable: true
+
+    StudentAccommodationResponse:
+      type: object
+      required:
+        [assignmentId, studentId, dueAtOverride, extraAttempts, scoreOverride,
+         overrideReason, effectiveMaxAttempts, effectiveDueAt]
+      properties:
+        assignmentId:
+          type: string
+          format: uuid
+        studentId:
+          type: string
+          format: uuid
+        dueAtOverride:
+          type: string
+          format: date-time
+          nullable: true
+        extraAttempts:
+          type: integer
+        scoreOverride:
+          type: number
+          nullable: true
+        overrideReason:
+          type: string
+          nullable: true
+        effectiveMaxAttempts:
+          type: integer
+          nullable: true
+        effectiveDueAt:
+          type: string
+          format: date-time
+          nullable: true
+
+    StudentSubmissionDetail:
+      type: object
+      required:
+        [assignmentId, student, started, seed, startedAt, submittedAt,
+         finalizedAt, finalScore, dueAtOverride, extraAttempts, scoreOverride,
+         overrideReason, assignmentMaxAttempts, effectiveMaxAttempts,
+         effectiveDueAt, problems]
+      properties:
+        assignmentId:
+          type: string
+          format: uuid
+        student:
+          type: object
+          required: [id, name, email, pid]
+          properties:
+            id:
+              type: string
+              format: uuid
+            name:
+              type: string
+            email:
+              type: string
+              nullable: true
+            pid:
+              type: string
+        started:
+          type: boolean
+        seed:
+          type: integer
+          nullable: true
+        startedAt:
+          type: string
+          format: date-time
+          nullable: true
+        submittedAt:
+          type: string
+          format: date-time
+          nullable: true
+        finalizedAt:
+          type: string
+          format: date-time
+          nullable: true
+        finalScore:
+          type: number
+          nullable: true
+        dueAtOverride:
+          type: string
+          format: date-time
+          nullable: true
+        extraAttempts:
+          type: integer
+        scoreOverride:
+          type: number
+          nullable: true
+        overrideReason:
+          type: string
+          nullable: true
+        assignmentMaxAttempts:
+          type: integer
+          nullable: true
+        effectiveMaxAttempts:
+          type: integer
+          nullable: true
+        effectiveDueAt:
+          type: string
+          format: date-time
+          nullable: true
+        problems:
+          type: array
+          items:
+            type: object
+            additionalProperties: true
 
     AssignmentAnalytics:
       type: object
