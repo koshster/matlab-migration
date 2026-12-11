@@ -307,3 +307,51 @@ async def test_non_finite_or_out_of_range_score_override_rejected(
     # Gradebook remains serializable after rejected requests.
     gb = await client.get(f"/api/v1/admin/assignments/{ctx.assignment_id}/gradebook")
     assert gb.status_code == 200
+
+
+@pytest.mark.asyncio
+async def test_per_problem_score_override_updates_gradebook_and_analytics(
+    accom_ctx: tuple[AsyncClient, AccomCtx, AsyncSession],
+) -> None:
+    client, ctx, _ = accom_ctx
+    ctx.current_instructor_id = ctx.ta_id
+    pid_str = str(ctx.problem_id)
+
+    # Unknown problemId or out-of-range score fails with 422.
+    bad_pid = await client.patch(
+        f"/api/v1/admin/assignments/{ctx.assignment_id}/students/{ctx.student_id}",
+        json={"problemOverrides": {str(uuid.uuid4()): 5.0}},
+    )
+    assert bad_pid.status_code == 422
+
+    bad_score = await client.patch(
+        f"/api/v1/admin/assignments/{ctx.assignment_id}/students/{ctx.student_id}",
+        json={"problemOverrides": {pid_str: -2.0}},
+    )
+    assert bad_score.status_code == 422
+
+    # Grant 6.5 pts on Problem 1.
+    ok = await client.patch(
+        f"/api/v1/admin/assignments/{ctx.assignment_id}/students/{ctx.student_id}",
+        json={"problemOverrides": {pid_str: 6.5}},
+    )
+    assert ok.status_code == 200
+    assert ok.json()["problemOverrides"] == {pid_str: 6.5}
+
+    gb = await client.get(f"/api/v1/admin/assignments/{ctx.assignment_id}/gradebook")
+    assert gb.status_code == 200
+    alice = next(r for r in gb.json()["rows"] if r["studentId"] == str(ctx.student_id))
+    assert alice["earned"] == 6.5
+    assert alice["problemOverrides"] == {pid_str: 6.5}
+
+    analytics = await client.get(f"/api/v1/admin/assignments/{ctx.assignment_id}/analytics")
+    assert analytics.status_code == 200
+    assert analytics.json()["meanScore"] == 6.5
+
+    # Clear the per-problem override.
+    cleared = await client.patch(
+        f"/api/v1/admin/assignments/{ctx.assignment_id}/students/{ctx.student_id}",
+        json={"problemOverrides": {pid_str: None}},
+    )
+    assert cleared.status_code == 200
+    assert cleared.json()["problemOverrides"] == {}

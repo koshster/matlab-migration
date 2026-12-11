@@ -1,8 +1,36 @@
-import { useState, type FormEvent } from 'react'
+import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { useStudentLogin, useStudentRegister } from '../api/hooks'
+import {
+  useAuthConfig,
+  useStudentGoogleComplete,
+  useStudentGoogleLogin,
+  useStudentLogin,
+  useStudentRegister,
+} from '../api/hooks'
 import { useSetSession } from '../context/SessionContext'
 import { ApiError } from '../api/client'
+
+interface GoogleIdClient {
+  initialize: (config: {
+    client_id: string
+    callback: (response: { credential?: string }) => void
+    hd?: string
+  }) => void
+  renderButton: (
+    parent: HTMLElement,
+    options: { theme?: string; size?: string; width?: number; text?: string },
+  ) => void
+}
+
+declare global {
+  interface Window {
+    google?: {
+      accounts?: {
+        id?: GoogleIdClient
+      }
+    }
+  }
+}
 
 type Tab = 'login' | 'register'
 
@@ -12,8 +40,111 @@ export default function StudentAuthPage() {
   const [tab, setTab] = useState<Tab>('login')
   const [registeredPid, setRegisteredPid] = useState<string | null>(null)
 
+  const { data: authConfig } = useAuthConfig()
+  const googleLoginMutation = useStudentGoogleLogin()
+  const googleCompleteMutation = useStudentGoogleComplete()
   const loginMutation = useStudentLogin()
   const registerMutation = useStudentRegister()
+
+  const [pendingGoogle, setPendingGoogle] = useState<{ token: string; email: string } | null>(null)
+  const [pendingPid, setPendingPid] = useState('')
+  const googleButtonRef = useRef<HTMLDivElement | null>(null)
+  const googleMutateRef = useRef(googleLoginMutation.mutate)
+  googleMutateRef.current = googleLoginMutation.mutate
+
+  const googleClientId = authConfig?.googleClientId ?? null
+  const passwordAuthEnabled = authConfig?.studentPasswordAuthEnabled ?? true
+
+  useEffect(() => {
+    if (!googleClientId || pendingGoogle) return
+
+    let cancelled = false
+    const renderGoogleButton = () => {
+      if (cancelled || !googleButtonRef.current) return
+      const idApi = window.google?.accounts?.id
+      if (!idApi) return
+      googleButtonRef.current.innerHTML = ''
+      idApi.initialize({
+        client_id: googleClientId,
+        hd: 'ucsd.edu',
+        callback: ({ credential }) => {
+          if (!credential) return
+          googleMutateRef.current(
+            { credential },
+            {
+              onSuccess: (data) => {
+                if (data.status === 'ok' && data.student) {
+                  setSession({
+                    studentId: data.student.id,
+                    firstName: data.student.firstName,
+                    lastName: data.student.lastName,
+                  })
+                  void navigate('/student/dashboard')
+                } else if (data.status === 'needs_pid' && data.pendingToken) {
+                  setPendingGoogle({ token: data.pendingToken, email: data.email ?? '' })
+                }
+              },
+            },
+          )
+        },
+      })
+      idApi.renderButton(googleButtonRef.current, {
+        theme: 'outline',
+        size: 'large',
+        width: 320,
+        text: 'signin_with',
+      })
+    }
+
+    if (window.google?.accounts?.id) {
+      renderGoogleButton()
+      return () => {
+        cancelled = true
+      }
+    }
+
+    const existing = document.querySelector<HTMLScriptElement>(
+      'script[src="https://accounts.google.com/gsi/client"]',
+    )
+    if (existing) {
+      existing.addEventListener('load', renderGoogleButton)
+      return () => {
+        cancelled = true
+        existing.removeEventListener('load', renderGoogleButton)
+      }
+    }
+
+    const script = document.createElement('script')
+    script.src = 'https://accounts.google.com/gsi/client'
+    script.async = true
+    script.defer = true
+    script.addEventListener('load', renderGoogleButton)
+    document.head.appendChild(script)
+    return () => {
+      cancelled = true
+      script.removeEventListener('load', renderGoogleButton)
+    }
+  }, [googleClientId, pendingGoogle, navigate, setSession])
+
+  function handleGoogleComplete(e: FormEvent) {
+    e.preventDefault()
+    if (!pendingGoogle) return
+    googleCompleteMutation.mutate(
+      { pendingToken: pendingGoogle.token, pid: pendingPid },
+      {
+        onSuccess: (data) => {
+          if (data.status === 'ok' && data.student) {
+            setSession({
+              studentId: data.student.id,
+              firstName: data.student.firstName,
+              lastName: data.student.lastName,
+            })
+            void navigate('/student/dashboard')
+          }
+        },
+      },
+    )
+  }
 
   const [loginFields, setLoginFields] = useState({ pid: '', password: '' })
   const [registerFields, setRegisterFields] = useState({
@@ -71,31 +202,112 @@ export default function StudentAuthPage() {
 
   const loginError = loginMutation.error
   const registerError = registerMutation.error
+  const googleError = googleLoginMutation.error ?? googleCompleteMutation.error
 
   return (
     <main className="flex min-h-screen items-center justify-center bg-gray-50 p-4">
-      <div className="w-full max-w-sm rounded-2xl bg-white p-8 shadow-md">
+      <div className="w-full max-w-sm rounded-lg border border-gray-200 bg-white p-8 shadow-sm">
         <h1 className="mb-1 text-2xl font-bold text-gray-900">Statics Platform</h1>
         <p className="mb-6 text-sm text-gray-500">Student portal</p>
 
-        {/* Tabs */}
-        <div className="mb-6 flex rounded-lg border border-gray-200 p-1">
-          {(['login', 'register'] as Tab[]).map((t) => (
-            <button
-              key={t}
-              type="button"
-              onClick={() => { setTab(t); setRegisteredPid(null) }}
-              className={[
-                'flex-1 rounded-md py-1.5 text-sm font-medium transition-colors',
-                tab === t
-                  ? 'bg-blue-600 text-white shadow-sm'
-                  : 'text-gray-500 hover:text-gray-700',
-              ].join(' ')}
-            >
-              {t === 'login' ? 'Sign In' : 'Register'}
-            </button>
-          ))}
-        </div>
+        {pendingGoogle ? (
+          <form onSubmit={handleGoogleComplete} className="flex flex-col gap-4">
+            <div className="rounded-lg border border-blue-200 bg-blue-50 px-3 py-2 text-xs text-blue-900">
+              Signed in as <strong>{pendingGoogle.email}</strong>. Enter your UCSD PID once to
+              link your course roster.
+            </div>
+            <Field
+              id="google-pid"
+              name="pid"
+              label="Student ID (TSN or PID)"
+              type="text"
+              value={pendingPid}
+              onChange={(e) => {
+                setPendingPid(e.target.value)
+              }}
+              disabled={googleCompleteMutation.isPending}
+              placeholder="123456789 or A12345678"
+            />
+            {googleError && (
+              <p className="text-sm text-red-600">
+                {googleError instanceof ApiError ? googleError.message : 'Something went wrong.'}
+              </p>
+            )}
+            <div className="flex gap-2">
+              <button
+                type="button"
+                onClick={() => {
+                  setPendingGoogle(null)
+                  setPendingPid('')
+                }}
+                className="rounded-lg border border-gray-300 px-3 py-2 text-sm font-medium text-gray-700 hover:bg-gray-50"
+              >
+                Back
+              </button>
+              <button
+                type="submit"
+                disabled={googleCompleteMutation.isPending || !pendingPid.trim()}
+                className="flex-1 rounded-lg bg-blue-600 px-4 py-2 text-sm font-semibold text-white hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-50"
+              >
+                {googleCompleteMutation.isPending ? 'Linking…' : 'Continue'}
+              </button>
+            </div>
+          </form>
+        ) : (
+          <>
+            {googleClientId && (
+              <div className="mb-5">
+                <div ref={googleButtonRef} className="flex justify-center" />
+                <p className="mt-2 text-center text-xs text-gray-400">
+                  Use your @ucsd.edu Google account
+                </p>
+                {googleError && (
+                  <p className="mt-2 text-center text-sm text-red-600">
+                    {googleError instanceof ApiError
+                      ? googleError.message
+                      : 'Google sign-in failed. Please try again.'}
+                  </p>
+                )}
+              </div>
+            )}
+
+            {!googleClientId && !passwordAuthEnabled && (
+              <p className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-800">
+                Student sign-in is not configured yet. Please contact your instructor.
+              </p>
+            )}
+
+            {passwordAuthEnabled && (
+              <>
+                {googleClientId && (
+                  <div className="mb-5 flex items-center gap-3 text-xs uppercase text-gray-400">
+                    <div className="h-px flex-1 bg-gray-200" />
+                    <span>or</span>
+                    <div className="h-px flex-1 bg-gray-200" />
+                  </div>
+                )}
+
+                {/* Tabs */}
+                <div className="mb-6 flex rounded-lg border border-gray-200 p-1">
+                  {(['login', 'register'] as Tab[]).map((t) => (
+                    <button
+                      key={t}
+                      type="button"
+                      onClick={() => {
+                        setTab(t)
+                        setRegisteredPid(null)
+                      }}
+                      className={[
+                        'flex-1 rounded-md py-1.5 text-sm font-medium transition-colors',
+                        tab === t
+                          ? 'bg-blue-600 text-white shadow-sm'
+                          : 'text-gray-500 hover:text-gray-700',
+                      ].join(' ')}
+                    >
+                      {t === 'login' ? 'Sign In' : 'Register'}
+                    </button>
+                  ))}
+                </div>
 
         {tab === 'login' && registeredPid && (
           <div className="mb-4 rounded-lg border border-green-200 bg-green-50 px-4 py-3 text-sm text-green-800">
@@ -108,12 +320,12 @@ export default function StudentAuthPage() {
             <Field
               id="login-pid"
               name="pid"
-              label="Student ID (PID)"
+              label="Student ID (TSN or PID)"
               type="text"
               value={loginFields.pid}
               onChange={handleLoginChange}
               disabled={loginMutation.isPending}
-              placeholder="A12345678"
+              placeholder="123456789 or A12345678"
             />
             <Field
               id="login-password"
@@ -147,12 +359,12 @@ export default function StudentAuthPage() {
             <Field
               id="reg-pid"
               name="pid"
-              label="Student ID (PID)"
+              label="Student ID (TSN or PID)"
               type="text"
               value={registerFields.pid}
               onChange={handleRegisterChange}
               disabled={registerMutation.isPending}
-              placeholder="A12345678"
+              placeholder="123456789 or A12345678"
             />
             <div className="flex gap-3">
               <Field
@@ -221,6 +433,10 @@ export default function StudentAuthPage() {
               {registerMutation.isPending ? 'Creating account…' : 'Create account'}
             </button>
           </form>
+        )}
+              </>
+            )}
+          </>
         )}
       </div>
     </main>

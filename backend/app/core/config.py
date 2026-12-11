@@ -30,6 +30,11 @@ class Settings(BaseSettings):
     # cookie must not travel over plain HTTP (ADR 0009).
     cookie_secure: bool | None = None
 
+    # Google OAuth for student login (@ucsd.edu)
+    google_client_id: str | None = None
+    google_allowed_domain: str = "ucsd.edu"
+    enable_student_password_auth: bool | None = None
+
     @model_validator(mode="after")
     def _reject_default_secret_in_prod(self) -> "Settings":
         if not self.is_development and self.secret_key == "dev-secret-change-in-production":
@@ -58,6 +63,12 @@ class Settings(BaseSettings):
         if self.cookie_secure is not None:
             return self.cookie_secure
         return not self.is_development
+
+    @property
+    def student_password_auth_enabled(self) -> bool:
+        if self.enable_student_password_auth is not None:
+            return self.enable_student_password_auth
+        return self.is_development
 
 
 settings = Settings()

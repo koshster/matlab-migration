@@ -131,6 +131,7 @@ describe('instructor grades tab', () => {
             dueAtOverride: null,
             extraAttempts: 0,
             scoreOverride: null,
+            problemOverrides: {},
             overrideReason: null,
             assignmentMaxAttempts: 3,
             effectiveMaxAttempts: 3,
@@ -143,6 +144,7 @@ describe('instructor grades tab', () => {
                 points: 3,
                 isPassed: true,
                 bestNetScore: 3,
+                scoreOverride: null,
                 attemptCount: 1,
                 attempts: [
                   {
@@ -184,6 +186,7 @@ describe('instructor grades tab', () => {
             dueAtOverride: null,
             extraAttempts: 2,
             scoreOverride: 2.5,
+            problemOverrides: {},
             overrideReason: 'Partial credit',
             effectiveMaxAttempts: 5,
             effectiveDueAt: null,
@@ -205,7 +208,7 @@ describe('instructor grades tab', () => {
     await user.clear(extraInput)
     await user.type(extraInput, '2')
 
-    const scoreInput = within(dialog).getByLabelText(/score override/i)
+    const scoreInput = within(dialog).getByLabelText(/^score override/i)
     await user.type(scoreInput, '2.5')
 
     const reasonInput = within(dialog).getByLabelText(/override \/ accommodation note/i)
@@ -242,6 +245,7 @@ describe('instructor grades tab', () => {
               dueAtOverride: '2026-10-05T10:00:00+00:00',
               extraAttempts: 1,
               scoreOverride: 2.5,
+              problemOverrides: {},
               overrideReason: 'OSD',
               problems: [{ index: 1, status: 'correct', attemptCount: 1 }],
             },
@@ -255,5 +259,7 @@ describe('instructor grades tab', () => {
     if (!row) throw new Error('expected Grace Hopper row')
     expect(within(row).getByText('Extended')).toBeInTheDocument()
     expect(within(row).getByText('Overridden')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /^Extended \(1\)$/ })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /^Overridden \(1\)$/ })).toBeInTheDocument()
   })
 })

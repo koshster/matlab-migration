@@ -9,6 +9,7 @@ denominator. A student who never started still appears as `not_started`, which
 is exactly the signal an instructor is looking for.
 """
 
+import math
 import secrets
 import statistics
 import uuid
@@ -168,6 +169,7 @@ async def get_gradebook(
         earned = 0.0
         attempted = False
         last_activity: datetime | None = None
+        prob_overrides = (sa.problem_overrides or {}) if sa is not None else {}
 
         for offset, ap in enumerate(problems):
             record = agg.get((sa.id, ap.id)) if sa is not None else None
@@ -179,7 +181,10 @@ async def get_gradebook(
                     candidate = record.last_at
                     if last_activity is None or candidate > last_activity:
                         last_activity = candidate
-            if passed and gradeable[ap.id]:
+            override_pts = prob_overrides.get(str(ap.id))
+            if override_pts is not None:
+                earned += float(override_pts)
+            elif passed and gradeable[ap.id]:
                 earned += float(ap.points)
             cells.append(
                 {
@@ -191,7 +196,7 @@ async def get_gradebook(
 
         row_status, state = _student_status(assignment, sa, attempted)
         is_final = state is not None and state.closed
-        has_override = sa is not None and sa.score_override is not None
+        has_total_override = sa is not None and sa.score_override is not None
         effective_earned = (
             float(sa.score_override)
             if (sa is not None and sa.score_override is not None)
@@ -205,13 +210,14 @@ async def get_gradebook(
                 "status": row_status,
                 # Withheld until the work is final: a partial score shown as a
                 # grade would misrepresent a student mid-assignment.
-                "earned": effective_earned if (is_final or has_override) else None,
+                "earned": effective_earned if (is_final or has_total_override) else None,
                 "total": total_points,
                 "submittedAt": isoformat_utc(sa.submitted_at) if sa else None,
                 "lastActivityAt": isoformat_utc(last_activity),
                 "dueAtOverride": isoformat_utc(sa.due_at_override) if sa else None,
                 "extraAttempts": sa.extra_attempts if sa else 0,
                 "scoreOverride": sa.score_override if sa else None,
+                "problemOverrides": dict(prob_overrides),
                 "overrideReason": sa.override_reason if sa else None,
                 "problems": cells,
             }
@@ -263,9 +269,13 @@ async def get_analytics(
     for _entry, _student, sa in rows:
         attempted_any = False
         earned = 0.0
+        prob_overrides = (sa.problem_overrides or {}) if sa is not None else {}
         for ap in problems:
             record = agg.get((sa.id, ap.id)) if sa is not None else None
+            override_pts = prob_overrides.get(str(ap.id))
             if not record:
+                if override_pts is not None:
+                    earned += float(override_pts)
                 continue
             attempted_any = True
             bucket = per_problem[ap.id]
@@ -273,8 +283,10 @@ async def get_analytics(
             bucket["attempts"] += int(record.attempts)
             if record.passed:
                 bucket["correct"] += 1
-                if gradeable[ap.id]:
-                    earned += float(ap.points)
+            if override_pts is not None:
+                earned += float(override_pts)
+            elif record.passed and gradeable[ap.id]:
+                earned += float(ap.points)
 
         if attempted_any:
             started += 1
@@ -364,6 +376,7 @@ class StudentAccommodationUpdate(BaseModel):
     dueAtOverride: datetime | None = None
     extraAttempts: int | None = Field(default=None, ge=0, le=100)
     scoreOverride: float | None = Field(default=None, ge=0.0, le=10000.0, allow_inf_nan=False)
+    problemOverrides: dict[str, float | None] | None = None
     overrideReason: str | None = Field(default=None, max_length=512)
 
 
@@ -412,6 +425,8 @@ def _replay_problem(
         }
         for s in subs
     ]
+    prob_overrides = sa.problem_overrides or {}
+    raw_override = prob_overrides.get(str(ap.id))
     base: dict[str, Any] = {
         "problemId": str(ap.id),
         "index": index,
@@ -419,6 +434,7 @@ def _replay_problem(
         "points": float(ap.points),
         "isPassed": any(s.is_passed for s in subs),
         "bestNetScore": round(max((s.net_score for s in subs), default=0.0), 4),
+        "scoreOverride": round(float(raw_override), 4) if raw_override is not None else None,
         "attemptCount": len(subs),
         "attempts": attempts,
     }
@@ -511,6 +527,7 @@ async def get_student_submission_detail(
             "dueAtOverride": None,
             "extraAttempts": 0,
             "scoreOverride": None,
+            "problemOverrides": {},
             "overrideReason": None,
             "assignmentMaxAttempts": assignment.max_attempts,
             "effectiveMaxAttempts": assignment.max_attempts,
@@ -551,6 +568,7 @@ async def get_student_submission_detail(
         "dueAtOverride": isoformat_utc(sa.due_at_override),
         "extraAttempts": sa.extra_attempts,
         "scoreOverride": round(sa.score_override, 4) if sa.score_override is not None else None,
+        "problemOverrides": dict(sa.problem_overrides or {}),
         "overrideReason": sa.override_reason,
         "assignmentMaxAttempts": assignment.max_attempts,
         "effectiveMaxAttempts": (
@@ -610,6 +628,26 @@ async def update_student_accommodations(
     if "scoreOverride" in fields:
         sa.score_override = body.scoreOverride
 
+    if "problemOverrides" in fields and body.problemOverrides is not None:
+        valid_ids = {str(ap.id) for ap in assignment.problems}
+        updated_overrides = dict(sa.problem_overrides or {})
+        for pid_str, val in body.problemOverrides.items():
+            if pid_str not in valid_ids:
+                raise HTTPException(
+                    status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                    detail=f"Unknown problemId '{pid_str}' for this assignment",
+                )
+            if val is None:
+                updated_overrides.pop(pid_str, None)
+            else:
+                if not math.isfinite(val) or val < 0.0 or val > 10000.0:
+                    raise HTTPException(
+                        status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                        detail="Problem score override must be between 0 and 10000",
+                    )
+                updated_overrides[pid_str] = float(val)
+        sa.problem_overrides = updated_overrides
+
     if "overrideReason" in fields:
         reason = body.overrideReason.strip() if body.overrideReason is not None else None
         sa.override_reason = reason or None
@@ -623,6 +661,7 @@ async def update_student_accommodations(
         "dueAtOverride": isoformat_utc(sa.due_at_override),
         "extraAttempts": sa.extra_attempts,
         "scoreOverride": round(sa.score_override, 4) if sa.score_override is not None else None,
+        "problemOverrides": dict(sa.problem_overrides or {}),
         "overrideReason": sa.override_reason,
         "effectiveMaxAttempts": (
             assignment.max_attempts + (sa.extra_attempts or 0)

@@ -29,12 +29,27 @@ function fromDatetimeLocalValue(val: string): string | null {
   return d.toISOString()
 }
 
-function ProblemReplayCard({ problem }: { problem: StudentSubmissionProblem }) {
+function ProblemReplayCard({
+  problem,
+  onSaveProblemOverride,
+  isSaving,
+}: {
+  problem: StudentSubmissionProblem
+  onSaveProblemOverride: (problemId: string, score: number | null) => void
+  isSaving: boolean
+}) {
   const Renderer = useMemo(() => getRenderer(problem.problemType), [problem.problemType])
   const fields = useMemo(
     () => problem.answerSchema.groups.flatMap((g) => g.fields),
     [problem.answerSchema],
   )
+  const [questionScore, setQuestionScore] = useState(
+    problem.scoreOverride !== null ? String(problem.scoreOverride) : '',
+  )
+
+  useEffect(() => {
+    setQuestionScore(problem.scoreOverride !== null ? String(problem.scoreOverride) : '')
+  }, [problem.scoreOverride])
 
   return (
     <div className="rounded-lg border border-gray-200 bg-white p-4">
@@ -64,10 +79,63 @@ function ProblemReplayCard({ problem }: { problem: StudentSubmissionProblem }) {
                 ? 'Not passed'
                 : 'No attempts'}
           </span>
-          <span className="rounded-full bg-gray-100 px-2.5 py-0.5 font-medium tabular-nums text-gray-700">
-            {problem.bestNetScore} / {problem.points} pts
+          <span className="rounded bg-gray-100 px-2 py-0.5 font-medium tabular-nums text-gray-700">
+            {problem.scoreOverride !== null
+              ? `${problem.scoreOverride} / ${problem.points} pts (overridden)`
+              : `${problem.bestNetScore} / ${problem.points} pts`}
           </span>
         </div>
+      </div>
+
+      <div className="mt-3 flex flex-wrap items-center gap-2 rounded border border-gray-200 bg-gray-50 px-3 py-2 text-xs">
+        <label
+          htmlFor={`problem-override-${problem.problemId}`}
+          className="font-medium text-gray-700"
+        >
+          Question score override (out of {problem.points}):
+        </label>
+        <input
+          id={`problem-override-${problem.problemId}`}
+          type="number"
+          min={0}
+          step="0.01"
+          placeholder="Auto"
+          value={questionScore}
+          onChange={(e) => {
+            setQuestionScore(e.target.value)
+          }}
+          className="w-24 rounded border border-gray-300 bg-white px-2 py-1 text-xs"
+        />
+        <button
+          type="button"
+          disabled={isSaving}
+          onClick={() => {
+            const trimmed = questionScore.trim()
+            if (!trimmed) {
+              onSaveProblemOverride(problem.problemId, null)
+              return
+            }
+            const parsed = Number.parseFloat(trimmed)
+            if (!Number.isNaN(parsed) && parsed >= 0) {
+              onSaveProblemOverride(problem.problemId, parsed)
+            }
+          }}
+          className="rounded border border-gray-300 bg-white px-2.5 py-1 font-medium text-gray-700 hover:bg-gray-100 disabled:opacity-50"
+        >
+          Apply
+        </button>
+        {problem.scoreOverride !== null && (
+          <button
+            type="button"
+            disabled={isSaving}
+            onClick={() => {
+              onSaveProblemOverride(problem.problemId, null)
+            }}
+            className="rounded border border-gray-300 bg-white px-2 py-1 text-gray-600 hover:bg-gray-100 disabled:opacity-50"
+          >
+            Clear
+          </button>
+        )}
       </div>
 
       {problem.geometry && (
@@ -220,6 +288,21 @@ export default function StudentSubmissionModal({
     )
   }
 
+  function handleProblemOverride(problemId: string, score: number | null) {
+    setSaveNotice(null)
+    updateAccommodations.mutate(
+      { problemOverrides: { [problemId]: score } },
+      {
+        onSuccess: () => {
+          setSaveNotice(score === null ? 'Cleared question score override.' : 'Saved question score override.')
+        },
+        onError: (err) => {
+          setSaveNotice(err.message || 'Failed to save question override.')
+        },
+      },
+    )
+  }
+
   return (
     <div
       className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4"
@@ -227,17 +310,17 @@ export default function StudentSubmissionModal({
       aria-modal="true"
       aria-label={`Submission details for ${detail?.student.name ?? studentName}`}
     >
-      <div className="flex max-h-[90vh] w-full max-w-4xl flex-col overflow-hidden rounded-xl bg-gray-50 shadow-xl">
+      <div className="flex max-h-[90vh] w-full max-w-4xl flex-col overflow-hidden rounded-lg border border-gray-200 bg-gray-50 shadow-lg">
         <header className="flex items-start justify-between gap-4 border-b border-gray-200 bg-white px-6 py-4">
           <div>
             <h3 className="text-lg font-semibold text-gray-900">
               {detail?.student.name ?? studentName}
             </h3>
             <p className="mt-0.5 text-xs text-gray-500">
-              {detail?.student.pid ? `PID: ${detail.student.pid}` : ''}
-              {detail?.student.email ? ` · ${detail.student.email}` : ''}
+              {detail?.student.pid ? `ID: ${detail.student.pid}` : ''}
+              {detail?.student.email ? ` | ${detail.student.email}` : ''}
               {detail?.seed !== null && detail?.seed !== undefined
-                ? ` · Seed: ${detail.seed}`
+                ? ` | Seed: ${detail.seed}`
                 : ''}
             </p>
           </div>
@@ -403,7 +486,12 @@ export default function StudentSubmissionModal({
               ) : (
                 <div className="space-y-4">
                   {detail.problems.map((p) => (
-                    <ProblemReplayCard key={p.problemId} problem={p} />
+                    <ProblemReplayCard
+                      key={p.problemId}
+                      problem={p}
+                      onSaveProblemOverride={handleProblemOverride}
+                      isSaving={updateAccommodations.isPending}
+                    />
                   ))}
                 </div>
               )}

@@ -28,6 +28,13 @@ const checkCounts: Record<number, number> = {}
 let mockInstructor: { id: string; email: string; name: string } | null = null
 
 export const handlers = [
+  http.get(`${BASE}/auth/config`, () => {
+    return HttpResponse.json({
+      googleClientId: null,
+      studentPasswordAuthEnabled: true,
+    })
+  }),
+
   // Assignment summary
   http.get(`${BASE}/assignments/:slug`, () => {
     return HttpResponse.json(assignmentSummary)

@@ -29,6 +29,67 @@ paths:
   # Student auth
   # ---------------------------------------------------------------------------
 
+  /api/v1/auth/config:
+    get:
+      operationId: getAuthConfig
+      summary: Public authentication configuration
+      tags: [student-auth]
+      responses:
+        "200":
+          description: Auth configuration
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AuthConfigResponse"
+
+  /api/v1/auth/student/google:
+    post:
+      operationId: googleLoginStudent
+      summary: Authenticate a student with a Google ID token (@ucsd.edu)
+      tags: [student-auth]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/GoogleAuthRequest"
+      responses:
+        "200":
+          description: Authenticated or requires one-time PID completion
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/GoogleAuthResponse"
+        "401":
+          description: Invalid Google token
+        "403":
+          description: Non-UCSD or unverified Google account
+        "409":
+          description: PID already bound to another Google account
+
+  /api/v1/auth/student/google/complete:
+    post:
+      operationId: googleCompleteStudent
+      summary: Complete unrostered Google student login with UCSD PID
+      tags: [student-auth]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/GoogleCompleteRequest"
+      responses:
+        "200":
+          description: Account linked and session cookie set
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/GoogleAuthResponse"
+        "401":
+          description: Pending token invalid or expired
+        "409":
+          description: PID already bound to another Google account
+
   /api/v1/auth/student/register:
     post:
       operationId: registerStudent
@@ -982,6 +1043,46 @@ components:
         student:
           $ref: "#/components/schemas/StudentRecord"
 
+    AuthConfigResponse:
+      type: object
+      required: [googleClientId, studentPasswordAuthEnabled]
+      properties:
+        googleClientId:
+          type: string
+          nullable: true
+        studentPasswordAuthEnabled:
+          type: boolean
+
+    GoogleAuthRequest:
+      type: object
+      required: [credential]
+      properties:
+        credential:
+          type: string
+
+    GoogleCompleteRequest:
+      type: object
+      required: [pendingToken, pid]
+      properties:
+        pendingToken:
+          type: string
+        pid:
+          type: string
+
+    GoogleAuthResponse:
+      type: object
+      required: [status]
+      properties:
+        status:
+          type: string
+          enum: [ok, needs_pid]
+        student:
+          $ref: "#/components/schemas/StudentRecord"
+        pendingToken:
+          type: string
+        email:
+          type: string
+
     StudentRecord:
       type: object
       required: [id, firstName, lastName]
@@ -1500,6 +1601,10 @@ components:
         scoreOverride:
           type: number
           nullable: true
+        problemOverrides:
+          type: object
+          additionalProperties:
+            type: number
         overrideReason:
           type: string
           nullable: true
@@ -1537,6 +1642,12 @@ components:
           minimum: 0
           maximum: 10000
           nullable: true
+        problemOverrides:
+          type: object
+          additionalProperties:
+            type: number
+            nullable: true
+          nullable: true
         overrideReason:
           type: string
           maxLength: 512
@@ -1563,6 +1674,10 @@ components:
         scoreOverride:
           type: number
           nullable: true
+        problemOverrides:
+          type: object
+          additionalProperties:
+            type: number
         overrideReason:
           type: string
           nullable: true
@@ -1628,6 +1743,10 @@ components:
         scoreOverride:
           type: number
           nullable: true
+        problemOverrides:
+          type: object
+          additionalProperties:
+            type: number
         overrideReason:
           type: string
           nullable: true

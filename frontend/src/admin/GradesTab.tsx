@@ -18,7 +18,30 @@ import { buildCanvasCsv } from './gradebookExport'
  * opened the assignment still appears; that absence is the useful signal.
  */
 
-type Filter = 'all' | 'not_started' | 'in_progress' | 'submitted' | 'closed'
+type Filter =
+  | 'all'
+  | 'not_started'
+  | 'in_progress'
+  | 'submitted'
+  | 'closed'
+  | 'extended'
+  | 'overridden'
+
+type SortKey = 'default' | 'name_asc' | 'score_desc' | 'score_asc' | 'activity_desc'
+
+function hasRowOverride(row: {
+  scoreOverride?: number | null
+  problemOverrides?: Record<string, number>
+}): boolean {
+  return (
+    (row.scoreOverride !== null && row.scoreOverride !== undefined) ||
+    Object.keys(row.problemOverrides ?? {}).length > 0
+  )
+}
+
+function isRowExtended(row: { dueAtOverride?: string | null; extraAttempts?: number }): boolean {
+  return Boolean(row.dueAtOverride) || (row.extraAttempts ?? 0) > 0
+}
 
 const FILTERS: { key: Filter; label: string }[] = [
   { key: 'all', label: 'All' },
@@ -26,6 +49,8 @@ const FILTERS: { key: Filter; label: string }[] = [
   { key: 'in_progress', label: 'In progress' },
   { key: 'submitted', label: 'Submitted' },
   { key: 'closed', label: 'Closed' },
+  { key: 'extended', label: 'Extended' },
+  { key: 'overridden', label: 'Overridden' },
 ]
 
 function Stat({ label, value, hint }: { label: string; value: string; hint?: string }) {
@@ -54,6 +79,7 @@ export default function GradesTab({ courseId }: { courseId: string }) {
   const { data: assignments, isLoading: loadingList } = useCourseAssignments(courseId)
   const [selectedId, setSelectedId] = useState<string>('')
   const [filter, setFilter] = useState<Filter>('all')
+  const [sortBy, setSortBy] = useState<SortKey>('default')
   const [search, setSearch] = useState('')
   const [selectedStudent, setSelectedStudent] = useState<{ id: string; name: string } | null>(null)
 
@@ -69,25 +95,51 @@ export default function GradesTab({ courseId }: { courseId: string }) {
       in_progress: 0,
       submitted: 0,
       closed: 0,
+      extended: 0,
+      overridden: 0,
     }
     for (const row of gradebook?.rows ?? []) {
       base['all'] = (base['all'] ?? 0) + 1
       base[row.status] = (base[row.status] ?? 0) + 1
+      if (Boolean(row.dueAtOverride) || (row.extraAttempts ?? 0) > 0) {
+        base['extended'] = (base['extended'] ?? 0) + 1
+      }
+      if (
+        (row.scoreOverride !== null && row.scoreOverride !== undefined) ||
+        Object.keys(row.problemOverrides ?? {}).length > 0
+      ) {
+        base['overridden'] = (base['overridden'] ?? 0) + 1
+      }
     }
     return base
   }, [gradebook])
 
   const rows = useMemo(() => {
     const needle = search.trim().toLowerCase()
-    return (gradebook?.rows ?? []).filter((row) => {
-      if (filter !== 'all' && row.status !== filter) return false
+    const filtered = (gradebook?.rows ?? []).filter((row) => {
+      if (filter === 'extended') {
+        if (!isRowExtended(row)) return false
+      } else if (filter === 'overridden') {
+        if (!hasRowOverride(row)) return false
+      } else if (filter !== 'all' && row.status !== filter) {
+        return false
+      }
       if (!needle) return true
       return (
         row.displayName.toLowerCase().includes(needle) ||
         row.externalId.toLowerCase().includes(needle)
       )
     })
-  }, [gradebook, filter, search])
+    if (sortBy === 'default') return filtered
+    return [...filtered].sort((a, b) => {
+      if (sortBy === 'name_asc') return a.displayName.localeCompare(b.displayName)
+      if (sortBy === 'score_desc') return (b.earned ?? -1) - (a.earned ?? -1)
+      if (sortBy === 'score_asc') return (a.earned ?? Number.MAX_SAFE_INTEGER) - (b.earned ?? Number.MAX_SAFE_INTEGER)
+      const tA = a.lastActivityAt ? Date.parse(a.lastActivityAt) : 0
+      const tB = b.lastActivityAt ? Date.parse(b.lastActivityAt) : 0
+      return tB - tA
+    })
+  }, [gradebook, filter, search, sortBy])
 
   if (loadingList) {
     return (
@@ -230,16 +282,32 @@ export default function GradesTab({ courseId }: { courseId: string }) {
             {f.label} ({counts[f.key] ?? 0})
           </button>
         ))}
-        <input
-          type="search"
-          value={search}
-          onChange={(e) => {
-            setSearch(e.target.value)
-          }}
-          placeholder="Search name or ID"
-          aria-label="Search students"
-          className="ml-auto rounded-md border border-gray-300 px-3 py-1.5 text-sm"
-        />
+        <div className="ml-auto flex flex-wrap items-center gap-2">
+          <select
+            aria-label="Sort students"
+            value={sortBy}
+            onChange={(e) => {
+              setSortBy(e.target.value as SortKey)
+            }}
+            className="rounded-md border border-gray-300 bg-white px-2.5 py-1.5 text-sm text-gray-700"
+          >
+            <option value="default">Sort: Roster order</option>
+            <option value="name_asc">Sort: Name (A-Z)</option>
+            <option value="score_desc">Sort: Score (high to low)</option>
+            <option value="score_asc">Sort: Score (low to high)</option>
+            <option value="activity_desc">Sort: Recent activity</option>
+          </select>
+          <input
+            type="search"
+            value={search}
+            onChange={(e) => {
+              setSearch(e.target.value)
+            }}
+            placeholder="Search name or ID (TSN/PID)"
+            aria-label="Search students"
+            className="rounded-md border border-gray-300 px-3 py-1.5 text-sm"
+          />
+        </div>
       </div>
 
       {loadingBook ? (
@@ -300,9 +368,9 @@ export default function GradesTab({ courseId }: { courseId: string }) {
                         Extended
                       </span>
                     )}
-                    {row.scoreOverride !== null && row.scoreOverride !== undefined && (
+                    {hasRowOverride(row) && (
                       <span
-                        className="ml-1.5 inline-flex items-center rounded-full bg-purple-100 px-2 py-0.5 text-[10px] font-medium text-purple-800"
+                        className="ml-1.5 inline-flex items-center rounded bg-purple-100 px-2 py-0.5 text-[10px] font-medium text-purple-800"
                         title={row.overrideReason ?? 'Manual score override'}
                       >
                         Overridden
