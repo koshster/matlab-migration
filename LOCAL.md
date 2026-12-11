@@ -9,7 +9,8 @@ How to run, seed, test, and lint the **Statics Platform** locally.
 Starts **PostgreSQL 16**, **FastAPI** (`http://localhost:8000`), and **Vite** (`http://localhost:5173`) with hot-reload:
 
 ```bash
-# 1. Start containers (rebuild if pyproject.toml or package.json changed)
+# 1. Start containers (add --renew-anon-volumes backend if Python dependencies in pyproject.toml changed)
+docker compose up -d --build --renew-anon-volumes backend
 docker compose up -d --build
 
 # 2. Apply database migrations

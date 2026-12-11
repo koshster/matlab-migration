@@ -13,8 +13,8 @@ A web replacement for MATLAB statics homework apps. Students solve randomly-gene
 
 ## What's Included
 
-- **Student flow** — `@ucsd.edu` Google Sign-In (plus dev-only PID + password fallback), course invitations, problem workspace with interactive SVG diagrams (truss, rigid body, and beam + V/M diagrams), answer panel with autosave, and instant feedback
-- **Instructor dashboard** — Course & staff roles (`owner`, `instructor`, `ta`, `reader`), CSV roster import, assignment builder with per-type presets, gradebook & analytics, student submission replay modal, per-student deadline/attempt accommodations, score overrides, attempt reset/reassign, and Canvas CSV export
+- **Student flow** — `@ucsd.edu` Google Sign-In (plus dev-only TSN/PID + password fallback), course invitations, problem workspace with interactive SVG diagrams (truss, rigid body, and beam + V/M diagrams), answer panel with autosave, instant feedback, and a custom submit confirmation modal warning on unattempted/incomplete problems
+- **Instructor dashboard** — Course & staff roles (`owner`, `instructor`, `ta`, `reader`), CSV roster import, assignment builder with per-type presets, gradebook & analytics (with status/override filters & sorting), student submission replay modal, per-student deadline/attempt accommodations, whole-assignment & per-question score overrides, attempt reset/reassign, and Canvas CSV export
 - **Problem engine** — Python ports of the MATLAB generators using NumPy/SciPy:
   - **Planar Trusses:** simple truss determinacy ($m = 2n - 3$), $\ge 30^\circ$ angle thresholds, outward pin/roller supports, `question_mode` `1` (Member Forces) and `2` (Zero-Force Members)
   - **2D Rigid Bodies:** continuous L/T/multi-segment bodies, 3 Rollers / Pin + Roller / Fixed Wall supports, global static equilibrium solver
@@ -108,6 +108,7 @@ erDiagram
         datetime due_at_override
         int extra_attempts
         float score_override
+        jsonb problem_overrides
         string override_reason
     }
 ```
