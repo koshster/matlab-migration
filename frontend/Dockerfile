@@ -22,6 +22,9 @@ CMD ["pnpm", "dev"]
 # --- prod target: static build ---
 FROM dev AS build
 
+ARG VITE_API_BASE_URL=""
+ENV VITE_API_BASE_URL=$VITE_API_BASE_URL
+
 COPY frontend/ ./frontend/
 RUN pnpm --filter @statics/frontend build
 

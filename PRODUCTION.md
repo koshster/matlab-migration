@@ -1,35 +1,25 @@
-# Production Operations & Readiness Checklist
+# Production Guide & Course Operations
 
-Everything you should verify and maintain while running the **Statics Platform** in production (separate from initial server setup in [DEPLOY.md](DEPLOY.md)).
-
----
-
-## 1. Pre-Launch Security Checklist
-
-- [ ] **`ENVIRONMENT=production`** is set (triggers strict startup checks).
-- [ ] **`SECRET_KEY`** is a unique 32+ byte random string (`openssl rand -hex 32`); never use the dev default.
-- [ ] **`COOKIE_SECURE=true`** and the site is served exclusively over HTTPS.
-- [ ] **`INSTRUCTOR_INVITE_CODE`** is set to a strong secret and shared only with Prof. Marko / authorized TAs; rotate it after initial staff registration if you want to close self-registration.
-- [ ] **`CORS_ORIGINS`** lists only your exact production origin(s), e.g. `["https://statics.yourdomain.com"]`.
-- [ ] **Google Cloud Console:**
-  - `GOOGLE_CLIENT_ID` is set in `.env.prod`.
-  - Authorized JavaScript origins in Google Cloud Console include `https://statics.yourdomain.com` (and **not** `http://` production URLs).
-  - `GOOGLE_ALLOWED_DOMAIN=ucsd.edu` is enforced on the backend.
-  - `ENABLE_STUDENT_PASSWORD_AUTH=false` (once Google Auth is live).
-- [ ] **Do not run `seed.py` or `seed_demo.py` in production** (demo accounts have well-known dev credentials).
-- [ ] **Firewall:** Only ports `22` (SSH, key-only), `80`, and `443` are open; Postgres (`5432`) is never exposed publicly.
+A plain-English checklist for keeping the **Statics Platform** safe, backed up, and running smoothly once deployed (see [DEPLOY.md](DEPLOY.md) for initial server setup).
 
 ---
 
-## 2. Database Backups & Restore Verification
+## 1. Before Students Log In (5-Minute Check)
 
-Droplet snapshots protect the whole VM, **but you should also run daily logical Postgres dumps** so you can restore cleanly without rolling back the whole server.
+- [ ] **HTTPS works:** Opening `https://statics.yourdomain.com` shows a padlock in the browser address bar (never `http://`).
+- [ ] **Google Sign-In works:** Opening `https://statics.yourdomain.com/student/login` shows the **Sign in with Google (`@ucsd.edu`)** button and **no** password form (`ENABLE_STUDENT_PASSWORD_AUTH=false` in `.env.prod`).
+- [ ] **Instructor account created:** You registered your account at `https://statics.yourdomain.com/admin/login` using `INSTRUCTOR_INVITE_CODE`.
+- [ ] **No demo data in production:** Do **not** run `seed.py` or `seed_demo.py` on the live server (they create test accounts with public dev passwords).
+- [ ] **Automated Backups enabled:** In DigitalOcean, confirm Droplet **Backups** are turned ON.
 
-### Automated Daily `pg_dump` Script
+---
 
-Create `/home/deploy/backup_db.sh`:
+## 2. Daily Database Backups (Protect Student Grades)
+
+DigitalOcean backs up the whole server weekly, **but you should also save a daily copy of the grades database**. Run these commands once as `deploy` on your server:
 
 ```bash
+cat <<'EOF' > /home/deploy/backup_db.sh
 #!/usr/bin/env bash
 set -euo pipefail
 
@@ -42,74 +32,72 @@ docker compose -f compose.prod.yml --env-file .env.prod exec -T postgres \
   pg_dump -U statics -d statics --format=custom \
   > "${BACKUP_DIR}/statics_${STAMP}.dump"
 
-# Keep the last 14 days locally
+# Keep the last 14 days of backups
 find "$BACKUP_DIR" -name "statics_*.dump" -mtime +14 -delete
-```
+EOF
 
-```bash
 chmod +x /home/deploy/backup_db.sh
 ```
 
-Add to crontab (`crontab -e`) to run daily at 03:15 UTC:
-
-```cron
-15 3 * * * /home/deploy/backup_db.sh >> /home/deploy/backups/backup.log 2>&1
-```
-
-- **Off-server copy:** Periodically `scp` backups to a secure encrypted drive / UCSD storage so a single Droplet failure cannot lose grade data.
-- **Test a restore before the quarter starts** (or into a temporary database) to confirm dumps are non-empty and restorable:
+Test that it works right now:
 
 ```bash
-docker compose -f compose.prod.yml exec -T postgres \
-  pg_restore -U statics -d statics --clean --if-exists < /home/deploy/backups/statics_YYYY-MM-DD_HHMM.dump
+/home/deploy/backup_db.sh
+ls -lh /home/deploy/backups
 ```
 
----
+Schedule it to run automatically every night at 3:15 AM UTC:
 
-## 3. Monitoring & Maintenance
+```bash
+(crontab -l 2>/dev/null; echo "15 3 * * * /home/deploy/backup_db.sh >> /home/deploy/backups/backup.log 2>&1") | crontab -
+```
 
-- **External Uptime Check:** Set up a free monitor (e.g. UptimeRobot or BetterStack) hitting `https://statics.yourdomain.com/api/v1/health` every 5 minutes, alerting your email on downtime.
-- **Disk Usage:** Check monthly that Docker build cache and logs aren't filling the disk:
-  ```bash
-  df -h
-  docker image prune -f
-  ```
-- **OS & Container Updates:** Apply Ubuntu security updates (`unattended-upgrades` handles most; reboot if `/var/run/reboot-required` exists during low-traffic hours, e.g., mid-afternoon after a deadline, never 10 minutes before an assignment is due).
+*(Tip: Every few weeks, download a copy to your own encrypted laptop with `scp deploy@203.0.113.10:~/backups/statics_*.dump .` so a server failure can never lose grades.)*
 
 ---
 
-## 4. Quarter Rollout & Course Operations
+## 3. Free Uptime Alerts (Know Immediately If the Site Goes Down)
 
-1. **Course & Staff Setup:**
-   - Prof. Marko creates the course (e.g. `MAE-008`, `Fall 2026`).
-   - Add TAs (`ta` role) and graders (`reader` role) in **Course Settings -> Staff**.
-   - Reminder: `ta`+ can grant deadline extensions, extra attempts, score overrides, and reset/reassign attempts; `reader` can view grades and problem replay without editing.
-2. **Roster Import:**
-   - Export the Canvas roster CSV and import PIDs, names, and `@ucsd.edu` emails before Week 1.
-   - Students who join via `@ucsd.edu` Google login match `RosterEntry.email` automatically.
-3. **Assignment Verification Before Publishing:**
-   - Use **Save changes** then **Preview** on at least 2–3 seeds for every problem slot before clicking **Publish**.
-   - Confirm `dueAt`, `hardDeadlineAt` (if `allowLate` is on), `maxAttempts`, and `revealSolutionsAfterClose`.
-4. **Canvas Grade Sync:**
-   - Use **Grades -> Canvas CSV Sync** (uploading your current Canvas gradebook export to fill in selected assignments, or exporting a standalone multi-assignment CSV) after deadlines pass or overrides are applied, and spot-check 2–3 rows in Canvas before posting.
+1. Sign up for a free account at [UptimeRobot](https://uptimerobot.com/) or [BetterStack](https://betterstack.com/).
+2. Create an **HTTP(S)** monitor for:
+   `https://statics.yourdomain.com/api/v1/health`
+3. Set it to check every **5 minutes** and email you if it stops responding.
 
 ---
 
-## 5. FERPA & Student Data Hygiene
+## 4. Running Your Course Each Quarter
 
-- Student PIDs, names, emails, and submission histories are **FERPA-protected educational records**:
-  - Keep `.env.prod` and `~/backups/*.dump` readable only by `deploy` (`chmod 600` / `chmod 700`).
-  - Never paste real student PIDs/emails into public issue trackers, screenshots, or third-party AI tools.
-  - Never send student data over unencrypted HTTP.
-  - At the end of the quarter (once grades are finalized in Canvas and retention window ends), archive an encrypted copy of the final Canvas CSV + DB dump per department policy and tear down or wipe the Droplet if no longer in use.
+1. **Create the course & add TAs/Graders:**
+   - Log in at `/admin/login`, create your course (e.g. `MAE 008`, `Fall 2026`).
+   - Open **Staff** to invite TAs (`ta` role) and graders (`reader` role) after they register.
+   - *Permissions:* **Reader** can view grades and inspect student solutions; **TA** can also grant deadline extensions, extra attempts, score overrides, and reassign attempts; **Instructor / Owner** can edit/publish/delete assignments.
+2. **Import your Canvas roster:**
+   - Export your roster/gradebook CSV from Canvas.
+   - Go to **Roster -> Add students**, click **Upload CSV file** (or paste), and import. Both 9-digit **TSNs** and legacy **PIDs** (`A...`) work automatically.
+   - Students who sign in with their `@ucsd.edu` Google account are matched by email and enrolled automatically.
+3. **Create & preview assignments:**
+   - Build assignments in the **Assignments** tab, click **Save**, and click **Preview** on a few seeds before clicking **Publish**.
+4. **Help students & sync grades back to Canvas:**
+   - In **Grades**, click any student's name to view their exact generated diagrams, answers, and attempt history, or to grant a deadline extension, extra attempts, whole-assignment score override, or per-question score override.
+   - Click **Canvas CSV Sync**, upload your latest Canvas gradebook CSV, check the assignments you want to fill in, and download the updated CSV to upload straight into Canvas (**Grades -> Actions -> Import**).
 
 ---
 
-## 6. Incident Response Quick Reference
+## 5. Student Privacy (FERPA)
 
-| Situation | Action |
-| --------- | ------ |
-| **Suspected `SECRET_KEY` leak** | Generate a new `SECRET_KEY` in `.env.prod` and restart `backend` (invalidates all active student & staff cookies immediately). |
-| **Student locked out / wrong attempt** | Open the student in **Grades -> Student Submission Modal** to grant `extraAttempts` / `dueAtOverride`, or use **Reassign** to issue a fresh seed. |
-| **Container won't start after deploy** | Check `docker compose -f compose.prod.yml logs --tail=100 backend`, verify `.env.prod`, and roll back with `git checkout <prev-sha> && docker compose ... up -d --build`. |
-| **Accidental data deletion** | Stop writes (`docker compose stop backend`), restore the latest `pg_dump` from `/home/deploy/backups/`, then start `backend`. |
+Student IDs (TSN/PID), names, emails, and grades are FERPA-protected educational records:
+- Never share `.env.prod` or database backup files (`~/backups/*.dump`).
+- Never paste real student names, IDs, or emails into public issue trackers or external AI chats.
+- At the end of the quarter (once final grades are posted in Canvas), download a final CSV/backup for your records and archive or wipe the Droplet if no longer needed.
+
+---
+
+## 6. Quick Fixes ("What Do I Do If...")
+
+| Situation | What to do |
+| :--- | :--- |
+| **A student needs an extension or extra attempts** | Open **Grades**, click the student's name, set **Due date extension** or **Extra attempts**, and click **Save overrides**. |
+| **A student wants to redo an assignment with fresh numbers** | Open **Grades** and click **Reassign** on that student's row. |
+| **You need to give partial credit on one question** | Open **Grades**, click the student's name, enter the score under **Question score override**, and click **Apply**. |
+| **The website shows an error or won't load** | SSH in as `deploy` (`ssh deploy@203.0.113.10`), `cd ~/statics-platform`, and run `docker compose -f compose.prod.yml logs --tail=100 backend caddy` to see the error. |
+| **You suspect a password or `SECRET_KEY` was leaked** | Generate a new `SECRET_KEY` in `.env.prod` (`openssl rand -hex 32`) and restart the backend (`docker compose -f compose.prod.yml --env-file .env.prod up -d backend`) to log everyone out immediately. |
